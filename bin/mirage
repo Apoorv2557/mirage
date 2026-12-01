@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# bin/mirage — single entry point dispatcher for the MIRAGE platform
+# Subcommands: session, ingest, replay, run, experiment, monitor, shell, state, profile, dashboard, check, clean, demo
+set -euo pipefail
+
+MIRAGE_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export MIRAGE_HOME
+
+# shellcheck source=lib/common.sh
+. "${MIRAGE_HOME}/lib/common.sh"
+
+usage() {
+    cat << EOF
+MIRAGE — Adaptive Cyber-Deception & Attacker Intelligence Platform
+
+Usage: mirage <subcommand> [args...]
+
+Subcommands:
+  session    Session lifecycle: new [arm], end <id>, info <id>, list
+  gateway    Remote Deception Gateway: start, stop, restart, status, logs, diagnose
+  ingest     Push raw events into pipeline: ingest <session_id> [file]
+  replay     Replay recorded event file: replay <event_file> [session_id] [arm]
+  run        Run active session in environment
+  monitor    Control telemetry sources: start, stop, status
+  shell      Launch attacker logging shell
+  state      Show session state JSON: state <session_id> [--trace]
+  profile    Show attacker profile: profile <session_id>
+  report     Generate incident report: report <session_id> [--format md|html]
+  iocs       Export session indicators: iocs <session_id> [--format json|csv]
+  dashboard  Start local web dashboard
+  check      Check required dependencies and health
+  clean      Clean runtime and generated files
+  demo       Run end-to-end replay demo
+EOF
+    exit 1
+}
+
+if [[ $# -lt 1 ]]; then
+    usage
+fi
+
+subcmd="$1"
+shift
+
+case "$subcmd" in
+    session)
+        exec "${MIRAGE_HOME}/core/session.sh" "$@"
+        ;;
+    gateway)
+        exec "${MIRAGE_HOME}/gateway/manage.sh" "$@"
+        ;;
+    ingest)
+        exec "${MIRAGE_HOME}/core/ingest.sh" "$@"
+        ;;
+    replay)
+        exec "${MIRAGE_HOME}/core/replay.sh" "$@"
+        ;;
+    run)
+        sess="${1:-$(generate_session_id)}"
+        exec "${MIRAGE_HOME}/core/session.sh" new adaptive "$sess"
+        ;;
+    monitor)
+        exec "${MIRAGE_HOME}/monitoring/monitor.sh" "$@"
+        ;;
+    shell)
+        exec "${MIRAGE_HOME}/monitoring/sources/shell_rc.sh" "$@"
+        ;;
+    state)
+        exec "${MIRAGE_HOME}/intelligence/engine.sh" "$@"
+        ;;
+    profile)
+        exec "${MIRAGE_HOME}/intelligence/profile.sh" "$@"
+        ;;
+    report)
+        exec "${MIRAGE_HOME}/core/report.sh" "$@"
+        ;;
+    iocs)
+        exec "${MIRAGE_HOME}/core/iocs.sh" "$@"
+        ;;
+    dashboard)
+        exec python3 "${MIRAGE_HOME}/dashboard/app.py" "$@"
+        ;;
+    check)
+        exec "${MIRAGE_HOME}/scripts/check_dependencies.sh" "$@"
+        ;;
+    clean)
+        exec "${MIRAGE_HOME}/scripts/clean.sh" "$@"
+        ;;
+    demo)
+        exec "${MIRAGE_HOME}/core/replay.sh" "${MIRAGE_HOME}/examples/demo_session.jsonl"
+        ;;
+    -h|--help|help)
+        usage
+        ;;
+    *)
+        log_error "Unknown subcommand: $subcmd"
+        usage
+        ;;
+esac

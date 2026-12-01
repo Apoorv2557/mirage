@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, risk, help, command, when, words, short_path, event_name, trigger_text, reason_text, outcome %}
+
+{% block title %}Session {{ s.session_id }} | MIRAGE{% endblock %}
+
+{% block content %}
+{% set st = s.state or {} %}
+{% set level = st.risk_level|default('low') %}
+{% set score = st.risk_score|default(0) %}
+{% set interests = (st.interest or {}).items()|sort(attribute='1', reverse=True) %}
+{% set top_cat = st.top[0] if st.top else none %}
+{% set touched = s.decoys|selectattr('interacted')|list %}
+{% set added = s.decoys|rejectattr('is_seed')|list %}
+{% set mitre = st.mitre_techniques or [] %}
+{% set hint = s.profile.behavior_hint if s.profile and s.profile.behavior_hint else none %}
+
+{# One ordered list of steps: each event followed by the decisions it caused. #}
+{% set ns = namespace(steps=[], used=[], canary=0, sightings=0) %}
+{% for e in s.events %}
+  {% set is_sighting = e.event_type == 'canary_seen' %}
+  {% if is_sighting %}{% set ns.sightings = ns.sightings + 1 %}{% endif %}
+  {% if is_sighting or e.canary_id %}{% set ns.canary = ns.canary + 1 %}{% endif %}
+  {% set ns.steps = ns.steps + [{
+    'kind': 'event', 'ts': e.timestamp or '', 'type': e.event_type or 'event', 'category': e.category or '',
+    'detail': e.command or e.resource or '', 'canary': is_sighting, 'decoy': e.decoy_id or '',
+    'mitre': (e.mitre.get('technique_id', '') if e.mitre is mapping else '')
+  }] %}
+  {% if e.event_id %}
+    {% for d in s.adaptations %}
+      {% if d.event_id and d.event_id == e.event_id %}{% set ns.used = ns.used + [loop.index0] %}
+        {% set ns.steps = ns.steps + [{
+          'kind': 'decision', 'ts': d.event_ts or d.timestamp or '', 'level': d.level or '', 'status': d.status or '',
+          'category': d.category or '', 'triggerText': trigger_text(d.trigger or d.policy_rule)|string, 'reasonText': reason_text(d.reason)|string,
+          'createdIds': ((d.result or {}).get('created') or [])|map(attribute='decoy_id')|list
+        }] %}
+      {% endif %}
+    {% endfor %}
+  {% endif %}
+{% endfor %}
+{% for d in s.adaptations %}
+  {% if loop.index0 not in ns.used %}
+    {% set ns.steps = ns.steps + [{
+      'kind': 'decision', 'ts': d.event_ts or d.timestamp or '', 'level': d.level or '', 'status': d.status or '',
+      'category': d.category or '', 'triggerText': trigger_text(d.trigger or d.policy_rule)|string, 'reasonText': reason_text(d.reason)|string,
+      'createdIds': ((d.result or {}).get('created') or [])|map(attribute='decoy_id')|list
+    }] %}
+  {% endif %}
+{% endfor %}
+{% set steps = ns.steps %}
+{% set approved = s.adaptations|selectattr('status', 'defined')|selectattr('status', 'equalto', 'approved')|list %}
+
+<div>
+  <a class="back-link" href="/sessions">{{ icon('back') }} All sessions</a>
+  <div class="page-head">
+    <div>
+      <h1 class="session-title">{{ s.session_id }}</h1>
+      <p>
+        {% if s.events %}
+          {{ s.events|length }} events recorded.
+          {% if top_cat %}Apparent interest is mainly in {{ top_cat }}.{% endif %}
+          {{ touched|length }} of {{ s.decoys|length }} decoys were read.
+        {% else %}
+          No events recorded yet.
+        {% endif %}
+      </p>
+    </div>
+    <div class="actions">
+      {% if s.status == 'active' and s.events %}
+      <button type="button" class="btn btn-danger" data-open-dialog="endDialog">End session</button>
+      {% endif %}
+      <details class="menu">
+        <summary class="btn">{{ icon('download') }} Download</summary>
+        <ul class="menu-list">
+          <li><a href="/api/session/{{ s.session_id }}/report?format=md" download>Incident report (Markdown)</a></li>
+          <li><a href="/api/session/{{ s.session_id }}/report?format=html" download>Incident report (web page)</a></li>
+          <li><a href="/api/session/{{ s.session_id }}/iocs?format=json" download>Indicators of compromise (JSON)</a></li>
+          <li><a href="/api/session/{{ s.session_id }}/iocs?format=csv" download>Indicators of compromise (CSV)</a></li>
+        </ul>
+      </details>
+    </div>
+  </div>
+</div>
+
+{% if s.status == 'active' and not s.events %}
+<p class="note note-warn">This session has no start record, so its setup did not finish. It cannot be ended from here. Create a new session instead.</p>
+{% endif %}
+
+<section class="panel" aria-label="Session summary">
+  <div class="panel-body">
+    <dl class="facts">
+      <div><dt>Risk</dt><dd>{{ risk(level, score, large=True) }}</dd></div>
+      <div><dt>Canary events</dt><dd class="big">{{ ns.canary }}</dd><dd class="muted small">{{ ns.sightings }} tripwire sighting{{ '' if ns.sightings == 1 else 's' }}</dd></div>
+      <div><dt>MIRAGE changes</dt><dd class="big">{{ approved|length }}</dd><dd class="muted small">of {{ s.adaptations|length }} decisions</dd></div>
+      <div><dt>Status</dt><dd><span class="mark {{ 'mark-live' if s.status == 'active' else '' }}">{{ words(s.status or 'unknown') }}</span></dd></div>
+      <div><dt>Source</dt><dd>{{ 'Remote SSH' if s.session_id.startswith('s-rem-') or s.source == 'remote_gateway' else 'Simulation' }}{% if s.remote_ip %}, {{ s.remote_ip }}{% endif %}</dd></div>
+      <div><dt>Experimental arm</dt><dd>{{ words(s.arm) }}</dd></div>
+      <div><dt>Started (UTC)</dt><dd>{{ when(s.created_at) }}</dd></div>
+      {% if hint %}
+      <div><dt>Behaviour guess</dt><dd>{{ hint.classification|capitalize }}, {{ hint.confidence }} confidence
+        {{ help('About the behaviour guess', hint.heuristic_note or 'A heuristic from timing and repetition. It is not attribution.') }}</dd></div>
+      {% endif %}
+    </dl>
+    {% if s.profile and s.profile.attacker_type %}
+    <p class="small secondary"><strong>Profile: {{ s.profile.attacker_type }}.</strong> {{ s.profile.description }}</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel" id="tracePanel" aria-labelledby="traceTitle">
+  <div class="panel-head">
+    <div class="panel-title">
+      <h2 id="traceTitle">Tripwire trace</h2>
+      {{ help('About the tripwire trace', 'Read left to right in recorded order. MIRAGE responses sit above the line, attacker actions below it, and canary sightings on the line.') }}
+    </div>
+  </div>
+  {% if steps %}
+  <div class="panel-body">
+    <div class="trace" id="trace"></div>
+    <ul class="trace-legend" aria-label="Trace key">
+      <li><span class="mark mark-approved">Change applied</span></li>
+      <li><span class="mark mark-suppressed">Held back</span></li>
+      <li><span class="mark">Attacker event</span></li>
+      <li><span class="mark mark-decoy">Decoy read</span></li>
+      <li><span class="mark mark-canary">Canary sighting</span></li>
+    </ul>
+    <div class="replay" role="group" aria-label="Replay controls">
+      <button type="button" class="btn btn-primary icon-btn" id="replayPlay" aria-label="Play replay" data-tip="Play replay">{{ icon('play') }}</button>
+      <button type="button" class="btn icon-btn" id="replayPrev" aria-label="Previous step" data-tip="Previous step">{{ icon('prev') }}</button>
+      <button type="button" class="btn icon-btn" id="replayNext" aria-label="Next step" data-tip="Next step">{{ icon('next') }}</button>
+      <input type="range" id="replayScrubber" min="0" max="{{ steps|length - 1 }}" value="{{ steps|length - 1 }}" step="1" aria-label="Replay position">
+      <label class="sr-only" for="replaySpeed">Replay speed</label>
+      <select class="input" id="replaySpeed">
+        <option value="0.5">0.5x speed</option>
+        <option value="1" selected>1x speed</option>
+        <option value="2">2x speed</option>
+        <option value="4">4x speed</option>
+      </select>
+      <button type="button" class="btn" id="replayAll" disabled>Show all steps</button>
+    </div>
+    <div class="readout" id="replayReadout"></div>
+  </div>
+  <template id="icon-play">{{ icon('play') }}</template>
+  <template id="icon-pause">{{ icon('pause') }}</template>
+  <script type="application/json" id="traceData">{{ steps|tojson }}</script>
+  {% else %}
+  <div class="empty">
+    <h3>No events to trace yet</h3>
+    <p>Feed events into this session from the project folder, then reload.</p>
+    {{ command('./bin/mirage ingest ' ~ s.session_id) }}
+  </div>
+  {% endif %}
+</section>
+
+<section class="panel panel-tabs" data-tabs aria-label="Session evidence">
+  <div class="tablist" role="tablist" aria-label="Session evidence">
+    {% for key, label, count in [('timeline', 'Timeline', steps|length), ('decisions', 'Decisions', s.adaptations|length), ('decoys', 'Decoys', s.decoys|length), ('interest', 'Interest', none), ('mitre', 'MITRE tags', mitre|length)] %}
+    <button type="button" class="tab" role="tab" id="tab-{{ key }}" data-key="{{ key }}" data-panel="panel-{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}" tabindex="{{ 0 if loop.first else -1 }}">{{ label }}{% if count is not none %}<span class="tab-count">{{ count }}</span>{% endif %}</button>
+    {% endfor %}
+  </div>
+
+  <div role="tabpanel" id="panel-timeline" aria-labelledby="tab-timeline">
+    {% if steps %}
+    <div class="table-region" role="region" aria-label="Timeline table" tabindex="0">
+      <table class="table-stack" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Step</th><th scope="col" role="columnheader">Time (UTC)</th><th scope="col" role="columnheader">What happened</th><th scope="col" role="columnheader">Category</th><th scope="col" role="columnheader">Command, file or reason</th></tr></thead>
+        <tbody id="timelineBody" role="rowgroup">
+          {% for row in steps %}
+          <tr role="row">
+            <td role="cell" data-label="Step"><button type="button" class="step-btn" data-step="{{ loop.index0 }}" aria-label="Show step {{ loop.index }} on the trace" data-tip="Show on the trace">{{ loop.index }}</button></td>
+            <td role="cell" data-label="Time (UTC)">{{ when(row.ts) }}</td>
+            <td role="cell" data-label="What happened">
+              {% if row.kind == 'decision' %}
+                <span class="mark mark-{{ row.status if row.status in ('approved', 'suppressed', 'rejected') else 'off' }}">MIRAGE {{ row.level }} {{ row.status or 'decision' }}</span>
+              {% elif row.canary %}<span class="mark mark-canary">Canary seen</span>
+              {% elif row.decoy %}<span class="mark mark-decoy">{{ event_name(row.type) }} of a decoy</span>
+              {% else %}<span class="mark">{{ event_name(row.type) }}</span>{% endif %}
+            </td>
+            <td role="cell" data-label="Category">{% if row.category and row.category|lower != 'none' %}{{ row.category }}{% else %}<span class="muted">Not set</span>{% endif %}</td>
+            <td role="cell" class="cell-wide break" data-label="Command, file or reason">
+              {% if row.kind == 'decision' %}{{ row.triggerText }}. <span class="muted">{{ row.reasonText }}.</span>
+              {% elif row.detail and row.detail|lower != 'none' %}<code>{{ row.detail }}</code>{% else %}<span class="muted">No command or file</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><h3>The timeline is empty</h3><p>Events appear here after they are ingested into this session.</p></div>
+    {% endif %}
+  </div>
+
+  <div role="tabpanel" id="panel-decisions" aria-labelledby="tab-decisions" hidden>
+    {% set ai = s.ai_advisor_summary or {} %}
+    {% if ai.recommendations or ai.fallbacks %}
+    <div class="panel-body"><p class="note">AI advisor: {{ ai.recommendations }} recommendation{{ '' if ai.recommendations == 1 else 's' }} used, {{ ai.fallbacks }} fallback{{ '' if ai.fallbacks == 1 else 's' }} to the rules.</p></div>
+    {% endif %}
+    {% if s.adaptations %}
+    <div class="table-region" role="region" aria-label="Decisions table" tabindex="0">
+      <table class="table-stack" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Time (UTC)</th><th scope="col" role="columnheader">Level</th><th scope="col" role="columnheader">Outcome</th><th scope="col" role="columnheader">Why it was considered</th><th scope="col" role="columnheader">Result</th></tr></thead>
+        <tbody role="rowgroup">
+          {% for d in s.adaptations %}
+          {% set made = (d.result or {}).get('created') or [] %}
+          <tr role="row">
+            <td role="cell" data-label="Time (UTC)">{{ when(d.event_ts or d.timestamp) }}</td>
+            <td role="cell" data-label="Level">{{ d.level or 'Not set' }}</td>
+            <td role="cell" data-label="Outcome">{{ outcome(d.status or d.action) }}</td>
+            <td role="cell" class="cell-wide" data-label="Why it was considered">
+              {{ trigger_text(d.trigger or d.policy_rule) }}{% if d.category %} ({{ d.category }}){% endif %}
+              <span class="cell-sub"><code>{{ d.trigger or d.policy_rule or '' }}</code></span>
+            </td>
+            <td role="cell" class="cell-wide" data-label="Result">
+              {{ reason_text(d.reason) }}
+              {% if made %}
+              <span class="cell-sub">{{ made|length }} decoy{{ '' if made|length == 1 else 's' }} placed:
+                {% for m in made %}<code>{{ short_path(m.path) }}</code>{{ ', ' if not loop.last }}{% endfor %}</span>
+              {% elif d.status == 'approved' %}
+              <span class="cell-sub">No new decoys were recorded for this decision.</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><h3>No policy decisions</h3><p>No L1 to L3 trigger fired during this session.</p></div>
+    {% endif %}
+  </div>
+
+  <div role="tabpanel" id="panel-decoys" aria-labelledby="tab-decoys" hidden>
+    {% if s.decoys %}
+    <div id="decoyTable">
+      <div class="panel-foot">
+        <span>{{ touched|length }} of {{ s.decoys|length }} read. {{ added|length }} added by MIRAGE during the session.</span>
+        <label class="check"><input type="checkbox" id="showFullPaths"> Show full paths</label>
+      </div>
+      <div class="table-region" role="region" aria-label="Decoys table" tabindex="0">
+        <table class="table-stack" role="table">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">File</th><th scope="col" role="columnheader">Category</th><th scope="col" role="columnheader">Origin</th><th scope="col" role="columnheader">Read</th><th scope="col" role="columnheader">Canary token</th></tr></thead>
+          <tbody id="decoysBody" role="rowgroup">
+            {% for d in s.decoys|sort(attribute='interacted', reverse=True) %}
+            <tr role="row" data-decoy="{{ d.decoy_id }}">
+              <td role="cell" class="cell-wide" data-label="File">
+                <div class="path-cell">
+                  <span><code>{{ short_path(d.path) }}</code>{% if short_path(d.path)|string != d.path %}<code class="path-full">{{ d.path }}</code>{% endif %}</span>
+                  <button type="button" class="btn icon-btn" aria-label="Copy full path of {{ short_path(d.path) }}" data-tip="Copy full path" data-copy="{{ d.path }}">{{ icon('copy') }}</button>
+                </div>
+              </td>
+              <td role="cell" data-label="Category">{{ d.category }}</td>
+              <td role="cell" data-label="Origin">{{ 'Starting set' if d.is_seed else 'Added by MIRAGE' }}</td>
+              <td role="cell" data-label="Read">{% if d.interacted %}<span class="mark mark-decoy">{{ d.interaction_count }} time{{ '' if d.interaction_count == 1 else 's' }}</span>{% else %}<span class="muted">Not read</span>{% endif %}</td>
+              <td role="cell" data-label="Canary token">{% if d.token and d.token != 'NONE' %}<code>{{ d.token }}</code>{% else %}<span class="muted">None</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="empty"><h3>No decoys registered</h3><p>This session has no starting or added decoy files.</p></div>
+    {% endif %}
+  </div>
+
+  <div role="tabpanel" id="panel-interest" aria-labelledby="tab-interest" hidden>
+    <div class="panel-body">
+      <p class="small secondary">Apparent interest by category, weighted toward recent activity (half-life 60 seconds). It shows what the activity points at, not what the person intends.</p>
+      {% if interests %}
+      <ul class="bars">
+        {% for cat, val in interests %}
+        <li class="bar"><span>{{ cat|capitalize }}</span><span class="bar-track" aria-hidden="true"><span class="bar-fill" style="--w: {{ [[val|float, 0]|max, 100]|min }}%"></span></span><span class="bar-value">{{ "%.1f"|format(val|float) }}</span></li>
+        {% endfor %}
+      </ul>
+      <p class="hint">Scores run from 0 to 100.</p>
+      {% else %}
+      <p class="muted small">No interest scores have been computed yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div role="tabpanel" id="panel-mitre" aria-labelledby="tab-mitre" hidden>
+    <div class="panel-body"><p class="note">MITRE ATT&amp;CK tags are an approximate mapping for triage, not attribution.</p></div>
+    {% if mitre %}
+    <div class="table-region" role="region" aria-label="MITRE techniques table" tabindex="0">
+      <table>
+        <thead><tr><th scope="col">Technique</th><th scope="col">Name</th><th scope="col" class="num">Events</th></tr></thead>
+        <tbody>
+          {% for t in mitre %}
+          <tr><td><code>{{ t.technique_id }}</code></td><td>{{ t.technique_name }}</td><td class="num">{{ t.count }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><h3>No techniques tagged</h3><p>No recorded event matched a technique rule.</p></div>
+    {% endif %}
+  </div>
+</section>
+
+{% if s.status == 'active' and s.events %}
+<dialog id="endDialog" aria-labelledby="endTitle" aria-describedby="endText">
+  <div class="dialog-body">
+    <h2 id="endTitle">End session {{ s.session_id }}?</h2>
+    <p id="endText" class="small secondary">The session is marked as ended, and the dashboard cannot reopen it. Recorded events, decisions and decoys are kept.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close-dialog autofocus>Cancel</button>
+      <button type="button" class="btn btn-danger" id="confirmEndSession" data-session="{{ s.session_id }}">End session</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/trace.js') }}"></script>
+<script src="{{ url_for('static', filename='js/replay.js') }}"></script>
+{% endblock %}

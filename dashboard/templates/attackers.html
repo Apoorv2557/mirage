@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, risk, help, command, when, words, demo_button %}
+
+{% block title %}Attackers | MIRAGE{% endblock %}
+
+{% block content %}
+{% set groups = attackers.grouped_profiles %}
+{% set ips = attackers.remote_ips %}
+<div class="page-head">
+  <div>
+    <h1>Attackers</h1>
+    <p>Who MIRAGE has seen, grouped by what they seemed interested in and by where they connected from.</p>
+  </div>
+</div>
+
+<section class="panel panel-tabs" data-tabs aria-label="Attacker views">
+  <div class="tablist" role="tablist" aria-label="Attacker views">
+    <button type="button" class="tab" role="tab" id="tab-profiles" data-key="profiles" data-panel="panel-profiles" aria-selected="true" tabindex="0">Session Profiles<span class="tab-count">{{ attackers.total_sessions }}</span></button>
+    <button type="button" class="tab" role="tab" id="tab-sources" data-key="sources" data-panel="panel-sources" aria-selected="false" tabindex="-1">Remote Gateway Source IPs<span class="tab-count">{{ ips|length }}</span></button>
+  </div>
+
+  <div role="tabpanel" id="panel-profiles" aria-labelledby="tab-profiles">
+    {% if groups %}
+    {% set ns = namespace(most=1) %}
+    {% for label, items in groups.items() %}{% if items|length > ns.most %}{% set ns.most = items|length %}{% endif %}{% endfor %}
+    <div class="panel-body">
+      <h2 class="row">Sessions per profile {{ help('About profiles', 'A label for what a session seemed focused on. It helps triage and does not identify a person.') }}</h2>
+      <ul class="bars">
+        {% for label, items in groups.items()|sort(attribute='0') %}
+        <li class="bar">
+          <button type="button" class="btn btn-quiet bar-label" data-profile="{{ label }}">{{ label }}</button>
+          <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="--w: {{ (items|length / ns.most * 100)|round(1) }}%"></span></span>
+          <span class="bar-value">{{ items|length }}<span class="sr-only"> {{ 'session' if items|length == 1 else 'sessions' }}</span></span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <form class="toolbar" id="profileFilters" role="search" aria-label="Filter session profiles">
+      <div class="field field-search">
+        <label for="profileSearch">Search profiles</label>
+        <div class="search-box">{{ icon('search') }}<input class="input" type="search" id="profileSearch" autocomplete="off" spellcheck="false" data-page-search></div>
+      </div>
+      <div class="field">
+        <label for="profileFilter">Profile</label>
+        <select class="input" id="profileFilter">
+          <option value="">All profiles</option>
+          {% for label in groups|sort %}<option value="{{ label }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="button" class="btn btn-quiet" data-clear-profiles hidden>Clear filters</button>
+    </form>
+    <div class="table-region" id="profilesRegion">
+      <table class="table-stack" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Session</th>
+            <th role="columnheader" scope="col">Profile</th>
+            <th role="columnheader" scope="col">Risk</th>
+            <th role="columnheader" scope="col">Source</th>
+            <th role="columnheader" scope="col" class="num">Canary events</th>
+            <th role="columnheader" scope="col"><span class="row">Behaviour {{ help('About behaviour', 'A guess from timing and repeated commands. It is not proof of who or what acted.') }}</span></th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup" id="profilesBody">
+          {% set flat = [] %}
+          {% for label, items in groups.items() %}{% for item in items %}{% set _ = flat.append((item.risk_score|int, label, item)) %}{% endfor %}{% endfor %}
+          {% for score, label, item in flat|sort(attribute='0', reverse=True) %}
+          <tr role="row" data-href="/session/{{ item.session_id }}" data-profile="{{ label }}" data-text="{{ (item.session_id ~ ' ' ~ label ~ ' ' ~ item.source_type ~ ' ' ~ item.risk_level ~ ' ' ~ item.primary_interest ~ ' ' ~ item.behavior_label)|lower }}">
+            <th role="rowheader" scope="row" class="cell-wide">
+              <a class="cell-link" href="/session/{{ item.session_id }}">{{ item.session_id }}</a>
+              <span class="cell-sub">{{ when(item.created_at, short=True) }}</span>
+            </th>
+            <td role="cell" data-label="Profile">{{ label }}</td>
+            <td role="cell" data-label="Risk">{{ risk(item.risk_level, item.risk_score) }}</td>
+            <td role="cell" data-label="Source">{{ words(item.source_type) }}</td>
+            <td role="cell" class="num" data-label="Canary events">{% if item.canary_hits %}<span class="mark mark-canary">{{ item.canary_hits }}</span>{% else %}0{% endif %}</td>
+            <td role="cell" data-label="Behaviour">
+              {% if item.behavior_label and item.behavior_label != 'unknown' %}{{ words(item.behavior_label) }}<span class="cell-sub">{{ words(item.behavior_confidence) }} confidence</span>
+              {% else %}<span class="muted">Not assessed</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="empty" id="noProfiles" hidden>
+      <h3>No profiles match these filters</h3>
+      <p>Try a shorter search or choose all profiles.</p>
+      <button type="button" class="btn" data-clear-profiles>Clear filters</button>
+    </div>
+    <div class="panel-foot"><span id="profileCount" role="status">{{ attackers.total_sessions }} sessions, highest risk first</span></div>
+    {% else %}
+    <div class="empty">
+      <h2>No profiles yet</h2>
+      <p>Profiles appear once a session is recorded. Run the demo replay or a simulated attacker.</p>
+      {{ demo_button(primary=True) }}
+      {{ command('./attacker_sim/runner.sh credential_hunter demo-attacker') }}
+    </div>
+    {% endif %}
+  </div>
+
+  <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" hidden>
+    {% if ips %}
+    <div class="table-region">
+      <table class="table-stack" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Source IP</th>
+            <th role="columnheader" scope="col">Highest risk</th>
+            <th role="columnheader" scope="col">Usernames tried</th>
+            <th role="columnheader" scope="col">Sessions</th>
+            <th role="columnheader" scope="col">Last seen (UTC)</th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          {% for r in ips %}
+          {% set level = 'critical' if r.highest_risk >= 75 else ('high' if r.highest_risk >= 50 else ('medium' if r.highest_risk >= 25 else 'low')) %}
+          <tr role="row">
+            <th role="rowheader" scope="row" class="cell-wide"><span class="mono">{{ r.ip }}</span></th>
+            <td role="cell" data-label="Highest risk">{{ risk(level, r.highest_risk) }}</td>
+            <td role="cell" data-label="Usernames tried">{% if r.usernames %}<span class="break">{{ r.usernames|join(', ') }}</span>{% else %}<span class="muted">None recorded</span>{% endif %}</td>
+            <td role="cell" data-label="Sessions" class="cell-wide">
+              {% if r.sessions_count > 3 %}
+              <details>
+                <summary class="btn btn-quiet">Show {{ r.sessions_count }} sessions</summary>
+                <ul class="list-events">{% for sid in r.session_ids %}<li><a class="cell-link" href="/session/{{ sid }}">{{ sid }}</a></li>{% endfor %}</ul>
+              </details>
+              {% else %}
+              <ul class="list-events">{% for sid in r.session_ids %}<li><a class="cell-link" href="/session/{{ sid }}">{{ sid }}</a></li>{% endfor %}</ul>
+              {% endif %}
+            </td>
+            <td role="cell" data-label="Last seen (UTC)">{{ when(r.last_seen, short=True) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="panel-foot"><span>Usernames only. Passwords are never shown.</span></div>
+    {% else %}
+    <div class="empty">
+      <h2>No remote connections yet</h2>
+      <p>Start the SSH gateway, then connect from a second terminal or a teammate's laptop. Replace the host with this computer's address.</p>
+      <a class="btn btn-primary" href="/operate">Open gateway controls</a>
+      {{ command('ssh -p ' ~ gateway_port ~ ' admin@<host>') }}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/attackers.js') }}"></script>
+{% endblock %}

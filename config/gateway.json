@@ -1,0 +1,56 @@
+{
+  "server": {
+    "bind_address": "0.0.0.0",
+    "port": 2222,
+    "server_name": "corporate-gateway01",
+    "banner": "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.7",
+    "session_timeout_seconds": 900,
+    "max_concurrent_sessions": 10,
+    "host_key_path": "runtime/gateway/host_key"
+  },
+  "security": {
+    "rate_limiting": {
+      "enabled": true,
+      "max_failed_attempts": 5,
+      "window_seconds": 60,
+      "lockout_seconds": 180
+    },
+    "disable_tcp_forwarding": true,
+    "disable_x11_forwarding": true,
+    "disable_agent_forwarding": true,
+    "disable_sftp": true,
+    "log_passwords": false
+  },
+  "accounts": {
+    "admin": {
+      "role": "system_admin",
+      "home": "/home/admin",
+      "password_hash": "sha256$52fea83363d5fb592f1f63490c94e684$0cc3f72795efdfa094e3bfe6400327f381029f4704d1cd68488cbdd5c554a5f4",
+      "demo_password": "PinnacleAdmin2026!"
+    },
+    "jmartin": {
+      "role": "lead_engineer",
+      "home": "/home/jmartin",
+      "password_hash": "sha256$0d905ea7e4d3cd00bfa1c83838b35655$acb8c767a712bd94059de06d2d4da59b2c057cca6036216727a84b00f641db48",
+      "demo_password": "Summer2026Atlas!"
+    },
+    "developer": {
+      "role": "backend_dev",
+      "home": "/home/developer",
+      "password_hash": "sha256$284670af85ad27dbd6febb483577b293$070d9c038f40fd53520dae9866c93dc305d04cc826c60912ab384d5792d13419",
+      "demo_password": "DevAccess#2026"
+    },
+    "guest": {
+      "role": "contractor",
+      "home": "/home/guest",
+      "password_hash": "sha256$227458c6c3fb190cbc02abddeb8bbd72$39762afd2fa93fa563b000bd4cf772c6e5f584275cfacab8d856c3035b57ecab",
+      "demo_password": "Demo1234!"
+    }
+  },
+  "deception": {
+    "auto_adaptive_injection": true,
+    "inject_canary_tokens": true,
+    "max_synthetic_decoys": 30,
+    "cooldown_seconds": 10
+  }
+}

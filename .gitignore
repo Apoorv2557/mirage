@@ -1,0 +1,19 @@
+# generated data
+runtime/*
+!runtime/.gitkeep
+!runtime/README.md
+results/*
+!results/.gitkeep
+!results/README.md
+*.db
+*.db-journal
+
+# editors, OS, python
+.vscode/
+.idea/
+*.swp
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/

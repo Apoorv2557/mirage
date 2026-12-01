@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, risk, help, command, when, demo_button, trigger_text, reason_text %}
+
+{% block title %}Overview | MIRAGE{% endblock %}
+
+{% block content %}
+{% set o = overview %}
+{% set has = (o.total_sessions or 0) > 0 %}
+<section class="hero" aria-labelledby="overviewTitle">
+  <div class="hero-canvas-box"><canvas aria-hidden="true"></canvas></div>
+  <div class="hero-copy">
+    <h1 id="overviewTitle" data-kinetic>Overview</h1>
+    <p>What attackers touched and how MIRAGE responded, across {{ o.total_sessions or 0 }} recorded session{{ '' if o.total_sessions == 1 else 's' }}.</p>
+    <div class="actions">{{ demo_button(primary=True) }}</div>
+  </div>
+  <div class="hero-stage" aria-hidden="true"></div>
+  <div class="hero-foot">
+    <p class="hero-key" role="status">Loading sessions into the scene</p>
+    <ul class="hero-sessions" aria-label="Sessions in the scene" hidden></ul>
+  </div>
+  <div class="hero-tip" hidden></div>
+</section>
+
+{% if o.highest_risk_session %}
+<section class="panel" aria-labelledby="leadTitle">
+  <div class="panel-head">
+    <div class="stack-tight">
+      <h2 id="leadTitle">Highest-risk session: {{ o.highest_risk_session }}</h2>
+      {{ risk(o.highest_risk_level, o.highest_risk) }}
+    </div>
+    <a class="btn btn-primary" href="/session/{{ o.highest_risk_session }}">Open session</a>
+  </div>
+  <div class="panel-body">
+    <div class="trace" id="leadTrace" data-session="{{ o.highest_risk_session }}"><p class="muted small" role="status">Loading the trace</p></div>
+    <ul class="trace-legend" aria-label="Trace key">
+      <li><span class="mark mark-approved">Change applied</span></li>
+      <li><span class="mark mark-suppressed">Held back</span></li>
+      <li><span class="mark">Attacker event</span></li>
+      <li><span class="mark mark-decoy">Decoy read</span></li>
+      <li><span class="mark mark-canary">Canary sighting</span></li>
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+<section class="stats" aria-label="Totals">
+  <div class="stat">
+    <span class="stat-label">Active Sessions {{ help('About active sessions', 'Sessions not yet ended, from SSH or simulation.') }}</span>
+    <span class="stat-value">{{ o.active_sessions or 0 }}</span>
+    <span class="stat-note">{{ o.active_remote_sessions or 0 }} remote, {{ o.active_simulations or 0 }} simulated</span>
+  </div>
+  <div class="stat stat-alert">
+    <span class="stat-label">Canary events {{ help('About canary events', 'Events that carried a MIRAGE canary token: decoy reads and tripwire sightings.') }}</span>
+    <span class="stat-value">{{ o.canary_hits or 0 }}</span>
+    <span class="stat-note">Across all sessions</span>
+  </div>
+  <div class="stat stat-mirage">
+    <span class="stat-label">Decoys planted {{ help('About decoys', 'Starting decoys plus those MIRAGE added during sessions.') }}</span>
+    <span class="stat-value">{{ o.decoys_planted or 0 }}</span>
+    <span class="stat-note">Across all sessions</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">Events recorded {{ help('About events', 'Commands, file reads and session markers captured by MIRAGE.') }}</span>
+    <span class="stat-value">{{ o.total_events or 0 }}</span>
+    <span class="stat-note">{{ o.critical_risk_count or 0 }} session{{ '' if o.critical_risk_count == 1 else 's' }} at critical risk</span>
+  </div>
+</section>
+
+<div class="columns">
+  <div class="stack">
+    <section class="panel" aria-labelledby="actionTitle">
+      <div class="panel-head">
+        <div class="panel-title"><h2 id="actionTitle">What MIRAGE Just Did</h2>{{ help('About this panel', 'The newest policy response that was approved.') }}</div>
+      </div>
+      <div class="panel-body">
+        {% set a = o.latest_action %}
+        {% if a %}
+        <p><strong>Approved {% if a.level %}an {{ a.level }}{% else %}a{% endif %} response{% if a.category %} for {{ a.category }}{% endif %}.</strong>
+          <span class="secondary">{{ trigger_text(a.trigger) }}.{% if a.count %} {{ a.count }} decoy{{ '' if a.count == 1 else 's' }} requested.{% endif %}</span></p>
+        <div class="row row-between">
+          <span class="small muted">{{ when(a.timestamp) }} UTC in {{ a.session_id }}</span>
+          <a class="btn" href="/session/{{ a.session_id }}#decisions">View decision</a>
+        </div>
+        {% else %}
+        <p class="small muted">No response has been approved yet. Starting decoys wait until attacker interest crosses a policy threshold.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="activityTitle">
+      <div class="panel-head">
+        <h2 id="activityTitle">Recent activity</h2>
+        <a class="btn" href="/sessions">View all sessions</a>
+      </div>
+      {% if o.recent_activity %}
+      <ul class="list">
+        {% for sid in o.recent_activity|map(attribute='session_id')|unique %}
+        {% set items = o.recent_activity|selectattr('session_id', 'equalto', sid)|list %}
+        <li>
+          <div class="row row-between">
+            <a class="cell-link" href="/session/{{ sid }}">{{ sid }}</a>
+            <span class="small muted">{{ items|length }} recent</span>
+          </div>
+          <ul class="list-events">
+            {% for item in items[:4] %}
+            {% if item.kind == 'adaptation' %}
+              {% set status = item.type.split('_', 1)[1] if '_' in item.type else 'recorded' %}
+              {% set level = item.type.split('_', 1)[0] %}
+              {% set trig = item.sentence.split('(')[1].split(')')[0] if '(' in item.sentence else '' %}
+              {% set trig = '' if trig == 'None' else trig %}
+              <li><span class="mark mark-{{ status if status in ('approved', 'suppressed', 'rejected') else 'off' }}">{% if level and level != 'None' %}{{ level }} response{% else %}Response{% endif %} {{ status }}{% if trig %}: {{ trigger_text(trig) }}{% endif %}{% if status != 'approved' %}. {{ reason_text(item.sentence.rsplit(': ', 1)[-1].rstrip('.')) }}{% endif %}</span></li>
+            {% else %}
+              {% set plain = item.sentence.replace('Session ' ~ sid ~ ' ', '').replace(' in ' ~ sid, '') %}
+              <li><span class="mark {{ 'mark-canary' if item.type == 'canary_seen' else 'mark-decoy' if item.severity == 'high' else '' }}">{{ plain[0]|upper }}{{ plain[1:] }}</span></li>
+            {% endif %}
+            {% endfor %}
+            {% if items|length > 4 %}<li class="muted">{{ items|length - 4 }} more in the session timeline</li>{% endif %}
+          </ul>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty">
+        <h3>No session activity yet</h3>
+        <p>Run the built-in demo replay to create a session with a timeline, decoys, policy responses and canary events.</p>
+        {{ demo_button(primary=True) }}
+        {{ command('./bin/mirage demo') }}
+        {{ command('./attacker_sim/runner.sh credential_hunter') }}
+      </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel" aria-labelledby="riskTitle">
+      <div class="panel-head"><h2 id="riskTitle">Sessions by risk level</h2></div>
+      <div class="panel-body" id="riskBars" data-kind="risk"><p class="muted small" role="status">Loading sessions</p></div>
+    </section>
+    <section class="panel" aria-labelledby="interestTitle">
+      <div class="panel-head">
+        <div class="panel-title"><h2 id="interestTitle">Main apparent interest</h2>{{ help('About apparent interest', 'The category each session leans toward most. It describes activity, not intent.') }}</div>
+      </div>
+      <div class="panel-body" id="interestBars" data-kind="interest"><p class="muted small" role="status">Loading sessions</p></div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scene.js') }}"></script>
+<script src="{{ url_for('static', filename='js/trace.js') }}"></script>
+<script src="{{ url_for('static', filename='js/overview.js') }}"></script>
+{% endblock %}

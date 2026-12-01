@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, risk, help, command, when, words, demo_button, text_field %}
+
+{% block title %}Sessions | MIRAGE{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Recorded Sessions</h1>
+    <p>Every remote and simulated session, newest first. Select one to see what happened.</p>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" data-open-dialog="createDialog">Create empty session</button>
+    {{ demo_button(primary=True) }}
+  </div>
+</div>
+
+<section class="panel" aria-label="Sessions">
+  {% if sessions %}
+  <form class="toolbar" id="sessionFilters" role="search" aria-label="Filter sessions">
+    <div class="field field-search">
+      <label for="sessionSearch">Search sessions</label>
+      <div class="search-box">
+        {{ icon('search') }}
+        <input class="input" type="search" id="sessionSearch" name="q" placeholder="ID, IP address, user or interest" autocomplete="off" data-page-search>
+      </div>
+    </div>
+    <div class="field field-half">
+      <label for="sourceFilter">Source</label>
+      <select class="input" id="sourceFilter" name="source">
+        <option value="all">All sources</option>
+        <option value="remote">Remote SSH</option>
+        <option value="simulation">Simulation</option>
+      </select>
+    </div>
+    <div class="field field-half narrow-only">
+      <label for="sortSelect">Sort by</label>
+      <select class="input" id="sortSelect">
+        <option value="started:descending">Newest first</option>
+        <option value="started:ascending">Oldest first</option>
+        <option value="risk:descending">Highest risk</option>
+        <option value="canary:descending">Most canary events</option>
+        <option value="events:descending">Most events</option>
+        <option value="id:ascending">Session ID</option>
+      </select>
+    </div>
+    <fieldset class="field">
+      <legend>Risk level</legend>
+      <div class="segmented" id="riskFilter">
+        {% for value, label in [('all', 'All'), ('critical', 'Critical'), ('high', 'High'), ('medium', 'Medium'), ('low', 'Low')] %}
+        <button type="button" class="btn" data-risk="{{ value }}" aria-pressed="{{ 'true' if value == 'all' else 'false' }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <button type="button" class="btn btn-quiet" id="clearFilters" hidden>Clear filters</button>
+  </form>
+
+  <div class="table-region" role="region" aria-label="Sessions table" tabindex="0">
+    <table class="table-stack" id="sessionsTable" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader" data-sort="id"><button type="button" class="sort">Session</button></th>
+          <th scope="col" role="columnheader" data-sort="started" aria-sort="descending"><button type="button" class="sort">Started (UTC)</button></th>
+          <th scope="col" role="columnheader" data-sort="risk"><button type="button" class="sort">Risk</button></th>
+          <th scope="col" role="columnheader" data-sort="interest"><button type="button" class="sort">Apparent interest</button></th>
+          <th scope="col" role="columnheader" data-sort="events" class="num"><button type="button" class="sort">Events</button></th>
+          <th scope="col" role="columnheader" data-sort="decoys" class="num"><button type="button" class="sort">Decoys</button></th>
+          <th scope="col" role="columnheader" data-sort="canary" class="num"><button type="button" class="sort">Canary events</button></th>
+        </tr>
+      </thead>
+      <tbody id="sessionsBody" role="rowgroup">
+        {% for s in sessions %}
+        {% set level = (s.risk_level or 'low')|lower %}
+        {% set source = 'Remote SSH' if s.source_type == 'remote' else 'Simulation' %}
+        <tr role="row" data-href="/session/{{ s.session_id }}"
+            data-id="{{ s.session_id }}" data-started="{{ s.created_at or '' }}" data-risk="{{ s.risk_score or 0 }}" data-level="{{ level }}"
+            data-source="{{ s.source_type or 'simulation' }}" data-interest="{{ s.primary_interest or '' }}"
+            data-events="{{ s.event_count or 0 }}" data-decoys="{{ s.decoy_count or 0 }}" data-canary="{{ s.canary_hits or 0 }}"
+            data-text="{{ [s.session_id, source, s.remote_ip or '', s.user or '', s.primary_interest or '', level, s.arm or '', s.status or '']|join(' ')|lower }}">
+          <th scope="row" role="rowheader" class="cell-wide">
+            <a class="cell-link" href="/session/{{ s.session_id }}">{{ s.session_id }}</a>
+            <span class="cell-sub">{{ source }}{% if s.remote_ip %} from {{ s.remote_ip }}{% endif %}, {{ (s.arm or 'adaptive')|replace('_', ' ') }}{% if s.status == 'active' %}, <span class="mark mark-live">active</span>{% endif %}</span>
+          </th>
+          <td role="cell" data-label="Started (UTC)">{{ when(s.created_at, short=True) }}</td>
+          <td role="cell" data-label="Risk">{{ risk(level, s.risk_score or 0) }}</td>
+          <td role="cell" data-label="Apparent interest">{{ (s.primary_interest or 'none')|capitalize }}</td>
+          <td role="cell" data-label="Events" class="num">{{ s.event_count or 0 }}</td>
+          <td role="cell" data-label="Decoys" class="num">{{ s.decoy_count or 0 }}</td>
+          <td role="cell" data-label="Canary events" class="num">{% if s.canary_hits %}<span class="mark mark-canary">{{ s.canary_hits }}</span>{% else %}0{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="empty" id="noMatches" hidden>
+    <h2>No sessions match these filters</h2>
+    <p>Try a shorter search, another risk level or all sources.</p>
+    <button type="button" class="btn" data-clear-filters>Clear filters</button>
+  </div>
+  <div class="panel-foot">
+    <span id="pageInfo" role="status">Showing {{ sessions|length }} sessions</span>
+    <div class="actions">
+      <button type="button" class="btn" id="prevPage" disabled>Previous page</button>
+      <button type="button" class="btn" id="nextPage" disabled>Next page</button>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty">
+    <h2>No sessions recorded yet</h2>
+    <p>Run the demo replay to create a full example session, or launch a simulated attacker from the <a href="/operate">Operate</a> page.</p>
+    {{ demo_button(primary=True) }}
+    {{ command('./bin/mirage demo') }}
+  </div>
+  {% endif %}
+</section>
+
+<dialog id="createDialog" aria-labelledby="createTitle">
+  <form class="dialog-body" id="createForm" novalidate>
+    <h2 id="createTitle">Create empty session</h2>
+    <p class="small secondary">Sets up the starting decoys with no activity. Use it when you plan to ingest events from the command line.</p>
+    <div class="field">
+      <label for="createArm">Experimental arm</label>
+      <select class="input" id="createArm" name="arm" aria-describedby="createArm-hint">
+        <option value="adaptive">Adaptive</option>
+        <option value="static_minimal">Static minimal</option>
+        <option value="static_full">Static full</option>
+      </select>
+      <span class="hint" id="createArm-hint">Static full plants 40 decoys. On a slower computer that can exceed the server's 10 second limit.</span>
+    </div>
+    {{ text_field('createId', 'session_id', 'Session ID (optional)', hint='Leave blank to have one generated.') }}
+    <p class="note note-bad" id="createError" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close-dialog>Cancel</button>
+      <button type="submit" class="btn btn-primary">Create session</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/sessions.js') }}"></script>
+{% endblock %}

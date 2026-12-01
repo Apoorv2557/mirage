@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, help, command, when, words %}
+
+{% block title %}Research | MIRAGE{% endblock %}
+
+{# One metric value; null means the calculator had nothing to measure. #}
+{% macro fmt(value, kind) -%}
+{%- if value is none -%}<span class="muted">Not measured</span>
+{%- elif kind == 'pct' -%}{{ '%.1f'|format(value|float * 100) }}%
+{%- elif kind == 'two' -%}{{ '%.2f'|format(value|float) }}
+{%- else -%}{{ '%.1f'|format(value|float) }}{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Research</h1>
+    <p>Compare how each arm did when the same simulated attackers ran against it.</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/operate#experiment">Set up an experiment</a>
+  </div>
+</div>
+
+{% if experiments %}
+<section class="panel" aria-labelledby="experimentsTitle">
+  <div class="panel-head"><h2 id="experimentsTitle">Experiment Runs</h2></div>
+  <div class="table-region">
+    <table class="table-stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">Experiment</th>
+          <th role="columnheader" scope="col" class="num">Runs</th>
+          <th role="columnheader" scope="col">Summary</th>
+          <th role="columnheader" scope="col">Downloads</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {% for exp in experiments %}
+        <tr role="row"{% if exp.experiment_id == selected_id %} class="is-current"{% endif %}>
+          <th role="rowheader" scope="row" class="cell-wide">
+            <a class="cell-link" href="/experiment/{{ exp.experiment_id }}"{% if exp.experiment_id == selected_id %} aria-current="true"{% endif %}>{{ exp.experiment_id }}</a>
+            {% if exp.experiment_id == selected_id %}<span class="cell-sub">Shown below</span>{% endif %}
+          </th>
+          <td role="cell" class="num" data-label="Runs">{{ exp.total_runs|default(0) }}</td>
+          <td role="cell" data-label="Summary">
+            {% if exp.has_summary %}<span class="mark mark-ok">{{ exp.successful_runs }} of {{ exp.total_runs }} runs succeeded</span>
+            {% else %}<span class="mark mark-off">Not summarised</span>{% endif %}
+          </td>
+          <td role="cell" data-label="Downloads" class="cell-wide">
+            {% if exp.has_csv or exp.has_summary %}
+            <div class="row">
+              {% if exp.has_csv %}<a class="btn" href="/api/experiment/{{ exp.experiment_id }}/export/csv" download aria-label="Download CSV for {{ exp.experiment_id }}">{{ icon('download') }} CSV</a>{% endif %}
+              {% if exp.has_summary %}<a class="btn" href="/api/experiment/{{ exp.experiment_id }}/export/json" download aria-label="Download JSON for {{ exp.experiment_id }}">{{ icon('download') }} JSON</a>{% endif %}
+            </div>
+            {% else %}<span class="muted">None until summarised</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if selected_detail and selected_detail.experiment_id %}
+{% set d = selected_detail %}
+{% set summary = d.summary or {} %}
+{% set arms = summary.arms_summary or [] %}
+{% set cfg = d.config or {} %}
+<div class="page-head">
+  <div>
+    <h2>Results for {{ d.experiment_id }}</h2>
+    {% if summary.generated_at %}<p>Summarised {{ when(summary.generated_at, short=True) }} UTC</p>{% endif %}
+  </div>
+</div>
+
+{% if cfg %}
+<section class="panel" aria-label="Experiment setup">
+  <div class="panel-body">
+    <dl class="facts">
+      {% if cfg.arms %}<div><dt>Arms</dt><dd>{{ cfg.arms|join(', ') if cfg.arms is not string else cfg.arms }}</dd></div>{% endif %}
+      {% if cfg.personas %}<div><dt>Personas</dt><dd>{{ cfg.personas|join(', ') if cfg.personas is not string else cfg.personas }}</dd></div>{% endif %}
+      {% if cfg.seeds %}<div><dt>Seeds</dt><dd class="num">{{ cfg.seeds|join(', ') if cfg.seeds is iterable and cfg.seeds is not string else cfg.seeds }}</dd></div>{% endif %}
+      {% if cfg.repetitions %}<div><dt>Repetitions</dt><dd class="num">{{ cfg.repetitions }}</dd></div>{% endif %}
+      {% if cfg.max_steps %}<div><dt>Steps per run</dt><dd class="num">{{ cfg.max_steps }}</dd></div>{% endif %}
+    </dl>
+  </div>
+</section>
+{% endif %}
+
+{% if arms %}
+{% set fewest = arms|map(attribute='runs_count')|map('int')|min %}
+{% if fewest < 3 %}
+<p class="note note-warn">Treat these numbers as an illustration. At least one arm has only {{ fewest }} {{ 'run' if fewest == 1 else 'runs' }}, so a difference between arms can be chance.</p>
+{% endif %}
+
+<div class="columns">
+  <section class="panel" aria-labelledby="plantedTitle">
+    <div class="panel-head"><h2 id="plantedTitle">Decoys planted per run</h2></div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas data-metric="decoys_exposed" data-kind="count" role="img" aria-label="Bar chart of average decoys planted per run for each arm. The same values are in the results table."></canvas></div>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="touchedTitle">
+    <div class="panel-head"><h2 id="touchedTitle">Share of decoys touched</h2></div>
+    <div class="panel-body">
+      <div class="chart-box"><canvas data-metric="decoy_engagement_rate" data-kind="percent" role="img" aria-label="Bar chart of the share of decoys the attacker touched for each arm. The same values are in the results table."></canvas></div>
+    </div>
+  </section>
+</div>
+
+<section class="panel" aria-labelledby="resultsTitle">
+  <div class="panel-head">
+    <h2 id="resultsTitle">Mean results per arm</h2>
+  </div>
+  <div class="table-region" tabindex="0" role="region" aria-label="Results table, scrolls sideways on small screens">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Measure</th>
+          {% for a in arms %}<th scope="col" class="num">{{ a.arm }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Runs</th>
+          {% for a in arms %}<td class="num">{{ a.runs_count }}</td>{% endfor %}
+        </tr>
+        {% for key, label, kind, about in [
+          ('decoys_exposed', 'Decoys planted', 'one', 'Average decoy files present when a run ended.'),
+          ('decoy_engagement_rate', 'Share of decoys touched', 'pct', 'Different decoys the attacker touched, divided by decoys planted.'),
+          ('decoy_interaction_rate', 'Actions that touched a decoy', 'pct', 'Attacker actions involving a decoy or canary, divided by all attacker actions.'),
+          ('decoy_interaction_intensity', 'Touches per decoy', 'two', 'Decoy touches divided by decoys planted. It can be above 1.'),
+          ('unique_resources', 'Different resources touched', 'two', 'Average number of distinct files or resources the attacker reached.'),
+          ('attack_progression', 'Attack stages observed', 'pct', 'Stages seen out of the five that MIRAGE defines. This is not the MITRE ATT&CK lifecycle.'),
+          ('adaptation_count', 'Approved adaptations', 'one', 'Times the policy approved adding decoys.'),
+          ('adaptation_hit_rate', 'Added decoys later touched', 'pct', 'Share of decoys added during the run that the attacker then touched.'),
+          ('prediction_accuracy', 'Next-category prediction accuracy', 'pct', 'Approved adaptations whose category matched the next matching non-recon action, looking up to five ahead.'),
+          ('unnecessary_adaptation_rate', 'Adaptations never used', 'pct', 'Approved adaptations whose category did not appear in the next ten actions.'),
+          ('adaptation_latency_sec', 'Adaptation delay in seconds', 'one', 'The calculator records 0 for every run that adapted, because it runs on a virtual clock.'),
+          ('duration_virtual_sec', 'Run length in virtual seconds', 'one', 'Length of a run on the simulated clock.')
+        ] %}
+        <tr>
+          <th scope="row"><span class="row row-between">{{ label }} {{ help('About ' ~ label|lower, about) }}</span></th>
+          {% for a in arms %}<td class="num">{{ fmt((a.metrics_mean or {}).get(key), kind) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="verdictsTitle">
+  <div class="panel-head">
+    <div>
+      <h2 id="verdictsTitle">Hypothesis checks</h2>
+      <p>Worked out by the dashboard server from this summary only.</p>
+    </div>
+  </div>
+  {% if verdicts %}
+  {% set by_arm = {} %}
+  {% for a in arms %}{% set _ = by_arm.update({a.arm: a.metrics_mean or {}}) %}{% endfor %}
+  <ul class="list">
+    {% for v in verdicts %}
+    {% set adaptive = by_arm.get('adaptive', {}) %}
+    {% set gap = none %}
+    {% if v.id == 'H1' and (adaptive.get('stages_reached') is none) %}
+      {% set gap = 'This summary does not record "stages reached", so the stage figures shown as 0.00 are not measurements. Only the resource counts decided this check.' %}
+    {% elif v.id == 'H2' and (adaptive.get('decoy_interactions') is none) %}
+      {% set gap = 'This summary does not record decoy interaction counts, so the 0.00 figures are not measurements. Only the number of decoys planted decided this check.' %}
+    {% elif v.id == 'H3' and (adaptive.get('prediction_accuracy') is none) %}
+      {% set gap = 'No prediction could be evaluated, so this result is not a measurement.' %}
+    {% endif %}
+    <li>
+      <div class="row row-between">
+        <h3>{{ v.id }}: {{ v.title }}</h3>
+        <span class="mark {{ 'mark-warn' if gap else ('mark-ok' if v.passed else 'mark-off') }}">{{ v.verdict }}{{ ' (incomplete data)' if gap else '' }}</span>
+      </div>
+      <p class="secondary">{{ v.explanation }}</p>
+      {% if gap %}<p class="note note-warn">{{ gap }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty">
+    <h3>No checks for this experiment</h3>
+    <p>They need the adaptive arm plus at least one static arm in the same experiment.</p>
+  </div>
+  {% endif %}
+</section>
+<script type="application/json" id="armData">{{ arms|tojson }}</script>
+{% else %}
+<section class="panel" aria-label="No summary">
+  <div class="empty">
+    <h3>This experiment has no summary yet</h3>
+    <p>Its runs were recorded but never combined, so there are no averages, charts or downloads. Run this from the project folder, then reload.</p>
+    {{ command('./experiments/metrics/aggregate.sh ' ~ d.experiment_id) }}
+  </div>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="runsTitle">
+  <div class="panel-head"><h2 id="runsTitle">Individual runs</h2></div>
+  {% if d.runs %}
+  <div class="table-region">
+    <table class="table-stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">Session</th>
+          <th role="columnheader" scope="col">Arm</th>
+          <th role="columnheader" scope="col">Persona</th>
+          <th role="columnheader" scope="col" class="num">Seed</th>
+          <th role="columnheader" scope="col" class="num">Actions</th>
+          <th role="columnheader" scope="col" class="num">Decoys</th>
+          <th role="columnheader" scope="col">Status</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {% for r in d.runs %}
+        {% set m = r.metrics or {} %}
+        <tr role="row"{% if r.session_id %} data-href="/session/{{ r.session_id }}"{% endif %}>
+          <th role="rowheader" scope="row" class="cell-wide">
+            {% if r.session_id %}<a class="cell-link" href="/session/{{ r.session_id }}">{{ r.session_id }}</a>{% else %}{{ r.run_id }}{% endif %}
+          </th>
+          <td role="cell" data-label="Arm">{{ r.arm }}</td>
+          <td role="cell" data-label="Persona">{{ words(r.persona) }}</td>
+          <td role="cell" class="num" data-label="Seed">{{ r.seed }}{% if r.repetition and r.repetition > 1 %} (repeat {{ r.repetition }}){% endif %}</td>
+          <td role="cell" class="num" data-label="Actions">{{ m.get('total_events', r.get('total_events', 'Not recorded')) }}</td>
+          <td role="cell" class="num" data-label="Decoys">{{ m.get('decoys_exposed', r.get('decoys_count', 'Not recorded')) }}</td>
+          <td role="cell" data-label="Status"><span class="mark {{ 'mark-ok' if r.status == 'completed' else ('mark-bad' if r.status == 'failed' else 'mark-off') }}">{{ words(r.status) }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <h3>No run records found</h3>
+    <p>The experiment folder holds no run files. It may have stopped before the first run finished.</p>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+{% else %}
+<section class="panel" aria-label="No experiments">
+  <div class="empty">
+    <h2>No experiments yet</h2>
+    <p>An experiment runs the same simulated attackers against each arm so you can compare them. Set one up here, or run this from the project folder.</p>
+    <a class="btn btn-primary" href="/operate#experiment">Set up an experiment</a>
+    {{ command('./experiments/runner.sh --arms static_minimal,static_full,adaptive') }}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if selected_detail and selected_detail.summary and selected_detail.summary.arms_summary %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endif %}
+{% endblock %}

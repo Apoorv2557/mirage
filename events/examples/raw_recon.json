@@ -1,0 +1,6 @@
+{
+  "ts": "2026-10-17T10:00:05Z",
+  "source": "shell_rc",
+  "cmd": "ls -la Documents",
+  "cwd": "/runtime/environment"
+}

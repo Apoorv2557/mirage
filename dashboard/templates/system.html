@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, help, when, words %}
+
+{% block title %}System &amp; Help | MIRAGE{% endblock %}
+
+{% macro tool_rows(tools, required) %}
+{% for tool, info in tools.items() %}
+<tr role="row">
+  <th role="rowheader" scope="row"><code>{{ tool }}</code></th>
+  <td role="cell" data-label="Needed">{{ 'Required' if required else 'Optional' }}</td>
+  <td role="cell" data-label="Status">
+    {% if info.present %}<span class="mark mark-ok">Found</span>
+    {% elif required %}<span class="mark mark-bad">Missing</span>
+    {% else %}<span class="mark mark-off">Not installed</span>{% endif %}
+  </td>
+  <td role="cell" data-label="Path" class="cell-wide">{% if info.path %}<code>{{ info.path }}</code>{% else %}<span class="muted">Not on the search path</span>{% endif %}</td>
+</tr>
+{% endfor %}
+{% endmacro %}
+
+{% macro settings_list(rows) %}
+<dl class="kv">
+  {% for key, value in rows %}
+  <div><dt><code>{{ key }}</code></dt><dd>{% if value is none or value == '' %}<span class="muted">Not set</span>{% else %}<code>{{ value|string|lower if value is boolean else value }}</code>{% endif %}</dd></div>
+  {% endfor %}
+</dl>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>System &amp; Help</h1>
+    <p>Check that MIRAGE has what it needs, read its settings and look up terms.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="#health">Health</a>
+    <a class="btn" href="#settings">Settings</a>
+    <a class="btn" href="#glossary">Glossary</a>
+  </div>
+</div>
+
+<section class="panel" id="health" aria-labelledby="healthTitle">
+  <div class="panel-head">
+    <h2 id="healthTitle">System Health</h2>
+    {% if health.status == 'healthy' %}<span class="mark mark-ok">All required tools found</span>
+    {% else %}<span class="mark mark-bad">A required tool is missing</span>{% endif %}
+  </div>
+  <div class="panel-body">
+    <dl class="facts">
+      <div><dt>Platform</dt><dd class="num">{{ health.platform_version }}</dd></div>
+      <div><dt>Sessions recorded</dt><dd class="big">{{ health.counts.total_sessions }}</dd></div>
+      <div><dt>Active sessions</dt><dd class="big">{{ health.counts.active_sessions }}</dd></div>
+      <div><dt>Experiments</dt><dd class="big">{{ health.counts.total_experiments }}</dd></div>
+      <div><dt>SSH gateway</dt><dd>{% if health.gateway.running %}<span class="mark mark-ok">Running</span>{% else %}<span class="mark mark-off">Stopped</span>{% endif %}</dd></div>
+    </dl>
+    {% if health.status != 'healthy' %}
+    <p class="note note-bad">Install each tool marked Missing with your package manager, then reload this page.</p>
+    {% endif %}
+  </div>
+  <div class="table-region">
+    <table class="table-stack" role="table">
+      <caption class="sr-only">Command line tools</caption>
+      <thead role="rowgroup">
+        <tr role="row"><th role="columnheader" scope="col">Tool</th><th role="columnheader" scope="col">Needed</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Path</th></tr>
+      </thead>
+      <tbody role="rowgroup">
+        {{ tool_rows(health.dependencies.required, True) }}
+        {{ tool_rows(health.dependencies.optional, False) }}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel-body">
+    <h3>Folders and storage</h3>
+    <dl class="kv">
+      {% for name, info in health.directories.items() %}
+      <div><dt>{{ words(name) }} folder</dt><dd class="stack-tight"><code>{{ info.path }}</code><span class="mark {{ 'mark-ok' if info.exists else 'mark-off' }}">{{ 'Present' if info.exists else 'Not created yet' }}</span></dd></div>
+      {% endfor %}
+      <div><dt>Database</dt><dd class="stack-tight"><code>{{ health.database.path }}</code>
+        {% if health.database.exists %}<span class="mark mark-ok">Present, {{ (health.database.size_bytes / 1024)|round(1) }} KB</span>
+        {% else %}<span class="mark mark-off">Not created</span>{% endif %}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="panel" id="settings" aria-labelledby="settingsTitle">
+  <div class="panel-head">
+    <div>
+      <h2 id="settingsTitle">Settings</h2>
+      <p>Read only. Edit the files in the <code>config</code> folder to change them. Passwords and tokens are never shown.</p>
+    </div>
+  </div>
+  <div class="panel-body">
+    <div class="columns">
+      <div class="stack-tight">
+        <h3><code>mirage.conf</code></h3>
+        {% if configs.mirage %}<dl class="kv">{% for row in configs.mirage %}<div><dt><code>{{ row.key }}</code></dt><dd>{% if row.value %}<code>{{ row.value }}</code>{% else %}<span class="muted">Not set</span>{% endif %}</dd></div>{% endfor %}</dl>
+        {% else %}<p class="muted small">No settings could be read from this file.</p>{% endif %}
+      </div>
+      <div class="stack-tight">
+        <h3><code>alerts.conf</code></h3>
+        {% if configs.alerts %}<dl class="kv">{% for row in configs.alerts %}<div><dt><code>{{ row.key }}</code></dt><dd>{% if row.value %}<code>{{ row.value }}</code>{% else %}<span class="muted">Not set</span>{% endif %}</dd></div>{% endfor %}</dl>
+        {% else %}<p class="muted small">No settings could be read from this file.</p>{% endif %}
+      </div>
+      {% set gw = configs.gateway or {} %}
+      <div class="stack-tight">
+        <h3><code>gateway.json</code> server</h3>
+        {% if gw.get('server') %}{{ settings_list(gw.get('server').items()) }}{% else %}<p class="muted small">No server settings could be read.</p>{% endif %}
+      </div>
+      <div class="stack-tight">
+        <h3><code>gateway.json</code> security</h3>
+        {% if gw.get('security') %}
+          {% set rows = [] %}
+          {% for key, value in gw.get('security').items() %}
+            {% if value is mapping %}{% for k, v in value.items() %}{% set _ = rows.append((key ~ '.' ~ k, v)) %}{% endfor %}
+            {% else %}{% set _ = rows.append((key, value)) %}{% endif %}
+          {% endfor %}
+          {{ settings_list(rows) }}
+        {% else %}<p class="muted small">No security settings could be read.</p>{% endif %}
+      </div>
+      <div class="stack-tight">
+        <h3><code>gateway.json</code> deception</h3>
+        {% if gw.get('deception') %}{{ settings_list(gw.get('deception').items()) }}{% else %}<p class="muted small">No deception settings could be read.</p>{% endif %}
+      </div>
+      <div class="stack-tight">
+        <h3>Demonstration accounts</h3>
+        {% if gw.get('accounts') is mapping and gw.get('accounts') %}
+        <dl class="kv">{% for name, info in gw.get('accounts').items() %}<div><dt><code>{{ name }}</code></dt><dd>{{ words(info.get('role')) }}, home folder <code>{{ info.get('home') }}</code></dd></div>{% endfor %}</dl>
+        {% else %}<p class="muted small">No accounts could be read.</p>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="panel" id="glossary" aria-labelledby="glossaryTitle">
+  <div class="panel-head">
+    <h2 id="glossaryTitle">Help &amp; Glossary</h2>
+  </div>
+  <div class="toolbar">
+    <div class="field field-search">
+      <label for="glossarySearch">Search the glossary</label>
+      <div class="search-box">{{ icon('search') }}<input class="input" type="search" id="glossarySearch" autocomplete="off" spellcheck="false" data-page-search></div>
+    </div>
+  </div>
+  <div class="glossary" id="glossaryList">
+    {% for term, text in [
+      ('Apparent interest', 'A percentage for what a session seems focused on right now, such as credentials or database files. Recent actions count more than older ones, with a half-life of 60 seconds. It describes behaviour and does not claim to know what anyone intends.'),
+      ('Risk score', 'A session score from 0 to 100 that only goes up. Risky actions and canary events add to it. Low is under 25, medium starts at 25, high at 50 and critical at 75.'),
+      ('Session', 'One recorded visit, either over the SSH gateway (remote) or from a scripted attacker (simulation), with its own files, events and decisions.'),
+      ('Levels L1 to L3', 'The policy rules in config/policies.conf. L1 adds a few decoys once one category reaches 40. L2 adds linked files when a category reaches 70 with repeated recent activity. L3 builds a trail across categories when a second category reaches 60 or a canary is seen.'),
+      ('Approved decision', 'The policy matched a rule and passed its safety checks, so new decoys were requested.'),
+      ('Suppressed decision', 'The rule matched, but it had already run for the same trigger, or too little time had passed since the last change.'),
+      ('Rejected decision', 'A safety check blocked the change, for example because the arm does not adapt or the session reached its decoy limit.'),
+      ('Decoy', 'A fabricated file, such as fake passwords, a database dump or an SSH key, placed inside the isolated environment. It holds no real data.'),
+      ('Canary token', 'A unique fake identifier starting with MIRAGE- that sits inside a decoy file. Reading or reusing it is a strong sign that someone took the bait.'),
+      ('Tripwire trace', 'The chart on a session page. It shows each action in order along the wire, with what MIRAGE decided in response underneath.'),
+      ('Arm', 'The condition used in a comparison. static_minimal keeps 12 fixed decoys, static_full places 40 from the start, and adaptive starts with 12 and adds more based on interest.'),
+      ('Persona', 'A scripted attacker used to test MIRAGE repeatably: credential_hunter, data_thief, recon_privilege, fingerprinter or custom_attacker.'),
+      ('Seed', 'A number that fixes the random choices in a simulation, so the same seed repeats the same actions.'),
+      ('Virtual clock', 'Simulations advance a pretend clock between actions, so a run does not need to wait in real time.'),
+      ('MITRE tag', 'An approximate mapping from an action to a MITRE ATT&CK technique, used for triage. It is not attribution.'),
+      ('Behaviour hint', 'A guess about whether activity looks automated or manual, based on timing and repeated commands.')
+    ] %}
+    <details{% if loop.index <= 3 %} open{% endif %}>
+      <summary>{{ term }}</summary>
+      <p>{{ text }}</p>
+    </details>
+    {% endfor %}
+  </div>
+  <div class="empty" id="glossaryEmpty" hidden>
+    <h3>No terms match</h3>
+    <p>Try a shorter word, or clear the search to see every term.</p>
+    <button type="button" class="btn" id="glossaryClear">Clear search</button>
+  </div>
+  <p class="sr-only" id="glossaryCount" role="status"></p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/system.js') }}"></script>
+{% endblock %}

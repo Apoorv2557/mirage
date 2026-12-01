@@ -1,0 +1,103 @@
+{# Shared template pieces: icons, risk meter, help tips, commands and empty states. #}
+
+{% macro icon(name) -%}
+{%- set paths = {
+  'logo': 'M2 12h5l3-6 4 12 3-6h5',
+  'menu': 'M4 6h16M4 12h16M4 18h16',
+  'close': 'M6 6l12 12M18 6 6 18',
+  'refresh': 'M20 11a8 8 0 0 0-14.3-4.900L4 8M4 4v4h4M4 13a8 8 0 0 0 14.300 4.900L20 16M20 20v-4h-4',
+  'screen': 'M3 4h18v12H3zM8 21h8M12 16v5',
+  'theme': 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8h6.700M12 12h9M12 16h6.700',
+  'keys': 'M3 6h18v12H3zM7 10h.010M11 10h.010M15 10h.010M7 14h10',
+  'overview': 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  'sessions': 'M8 6h12M8 12h12M8 18h12M4 6h.010M4 12h.010M4 18h.010',
+  'attackers': 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  'operate': 'M5 3v8M5 15v6M12 3v4M12 11v10M19 3v10M19 17v4M3 15h4M10 7h4M17 17h4',
+  'research': 'M4 20V4M4 20h16M8 16v-5M13 16V7M18 16v-8',
+  'system': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .800-1 1.700M12 16.500h.010',
+  'help': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9a2.500 2.500 0 1 1 3.500 2.300c-.700.300-1 .800-1 1.700M12 16.500h.010',
+  'copy': 'M9 9h11v11H9zM5 15H4V4h11v1',
+  'download': 'M12 4v11M7 11l5 5 5-5M5 20h14',
+  'search': 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4 4',
+  'play': 'M7 5l12 7-12 7z',
+  'pause': 'M8 5v14M16 5v14',
+  'prev': 'M15 6l-6 6 6 6',
+  'next': 'M9 6l6 6-6 6',
+  'back': 'M19 12H5M11 6l-6 6 6 6'
+} -%}
+<svg class="icon" data-icon="{{ name }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="{{ paths.get(name, '') }}"/></svg>
+{%- endmacro %}
+
+{% macro risk(level, score, large=False) -%}
+{%- set lv = (level or 'low')|string|lower -%}
+<span class="risk{% if large %} risk-large{% endif %}" data-level="{{ lv }}"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="risk-word">{{ lv|capitalize }}</span>{% if score is not none %} <span class="risk-score">{{ score }}/100</span>{% endif %}</span>
+{%- endmacro %}
+
+{% macro help(label, text) -%}
+<button type="button" class="help" aria-label="{{ label }}" data-tip="{{ text }}" data-tip-describes>{{ icon('help') }}</button>
+{%- endmacro %}
+
+{% macro command(cmd, label='Copy command') -%}
+<div class="cmd"><code>{{ cmd }}</code><button type="button" class="btn icon-btn" aria-label="{{ label }}" data-tip="{{ label }}" data-copy="{{ cmd }}">{{ icon('copy') }}</button></div>
+{%- endmacro %}
+
+{% macro when(ts, short=False) -%}
+{%- if ts -%}
+<time class="num nowrap" datetime="{{ ts }}">{% if short %}{{ ts[:10] }} {{ ts[11:16] }}{% else %}{{ ts[:10] }} {{ ts[11:19] }}{% endif %}</time>
+{%- else -%}<span class="muted">Not recorded</span>{%- endif -%}
+{%- endmacro %}
+
+{# "credential_hunter" -> "Credential hunter" #}
+{% macro words(value) -%}{{ (value or '')|string|replace('_', ' ')|capitalize }}{%- endmacro %}
+
+{% macro demo_button(primary=False) -%}
+<button type="button" class="btn{% if primary %} btn-primary{% endif %}" data-action="run-demo">Run demo replay</button>
+{%- endmacro %}
+
+{# "/long/path/environment/Credentials/a.txt" -> "Credentials/a.txt" #}
+{% macro short_path(path) -%}{{ (path or '').split('/environment/')[-1] }}{%- endmacro %}
+
+{% macro event_name(type) -%}
+{{ {'command_exec': 'Command', 'file_access': 'File read', 'session_start': 'Session started', 'session_end': 'Session ended', 'canary_seen': 'Canary seen'}.get(type, (type or 'event')|replace('_', ' ')|capitalize) }}
+{%- endmacro %}
+
+{# Plain-language policy trigger. Unknown codes are shown as written. #}
+{% macro trigger_text(code) -%}
+{%- set c = (code or '')|string -%}
+{%- set p = c.split('_') -%}
+{%- if c == 'canary_seen' -%}A canary token was seen
+{%- elif c.startswith('interest_gte_') and p|length >= 6 and p[3] == 'recent' -%}{{ p[5:]|join(' ')|capitalize }} interest reached {{ p[2] }} with {{ p[4] }} recent events
+{%- elif c.startswith('interest_gte_') and p|length >= 4 -%}{{ p[3:]|join(' ')|capitalize }} interest reached {{ p[2] }}
+{%- elif c.startswith('second_category_gte_') and p|length >= 5 -%}A second category, {{ p[4:]|join(' ') }}, reached {{ p[3] }}
+{%- elif c -%}{{ c|replace('_', ' ')|capitalize }}
+{%- else -%}No trigger recorded{%- endif -%}
+{%- endmacro %}
+
+{# Plain-language outcome reason recorded by the policy controller. #}
+{% macro reason_text(code) -%}
+{%- set c = (code or '')|string -%}
+{%- if c == 'policy_threshold_met' -%}The policy threshold was met
+{%- elif c == 'duplicate_trigger_already_executed' -%}This trigger had already run
+{%- elif c.startswith('arm_is_') and c.endswith('_not_adaptive') -%}The {{ c[7:-13]|replace('_', ' ') }} arm does not adapt
+{%- elif c.startswith('session_decoy_budget_reached_') -%}The session reached its limit of {{ c.split('_')[-1] }} decoys
+{%- elif c.startswith('cooldown_active_') and c.split('_')|length >= 5 -%}Cooldown: {{ c.split('_')[2] }} since the last change, {{ c.split('_')[4] }} required
+{%- elif c -%}{{ c|replace('_', ' ') }}
+{%- else -%}No reason recorded{%- endif -%}
+{%- endmacro %}
+
+{% macro outcome(status) -%}
+{%- set st = (status or '')|string -%}
+{%- if st == 'approved' -%}<span class="mark mark-approved">Approved</span>
+{%- elif st == 'suppressed' -%}<span class="mark mark-suppressed">Suppressed</span>
+{%- elif st == 'rejected' -%}<span class="mark mark-rejected">Rejected</span>
+{%- else -%}<span class="mark">{{ st|capitalize or 'Recorded' }}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro text_field(id, name, label, value='', hint='', type='text', mode='') -%}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  <input class="input" type="{{ type }}" id="{{ id }}" name="{{ name }}" value="{{ value }}" autocomplete="off" spellcheck="false"{% if mode %} inputmode="{{ mode }}"{% endif %} aria-describedby="{% if hint %}{{ id }}-hint {% endif %}{{ id }}-error">
+  {% if hint %}<span class="hint" id="{{ id }}-hint">{{ hint }}</span>{% endif %}
+  <span class="field-error" id="{{ id }}-error" hidden></span>
+</div>
+{%- endmacro %}

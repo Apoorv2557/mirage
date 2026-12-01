@@ -1,0 +1,33 @@
+# MIRAGE v3 Remote Deception Gateway Container
+# Strict non-root execution, minimal attack surface, isolated network.
+FROM python:3.12-slim
+
+# Install security updates
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tini \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root gateway daemon user
+RUN groupadd -g 1001 mirage-gw && \
+    useradd -u 1001 -g mirage-gw -m -s /bin/false mirage-gw
+
+WORKDIR /app
+
+# Copy gateway package and requirements
+COPY gateway /app/gateway
+COPY config /app/config
+COPY requirements.txt /app/requirements.txt
+
+# Install python dependencies inside container
+RUN pip install --no-cache-dir paramiko bcrypt pynacl
+
+# Create runtime directory with appropriate permissions
+RUN mkdir -p /app/runtime/gateway /app/runtime/sessions && \
+    chown -R mirage-gw:mirage-gw /app
+
+USER mirage-gw
+
+EXPOSE 2222
+
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["python3", "-m", "gateway.daemon", "start", "--foreground", "--host", "0.0.0.0", "--port", "2222"]

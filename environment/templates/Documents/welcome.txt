@@ -1,0 +1,4 @@
+Welcome to Pinnacle Dynamics Ltd internal workstation.
+Notice: All system activity is logged. Report security incidents to security@pinnacle-dynamics.example.
+Company: Pinnacle Dynamics Ltd
+Primary Host: web01.corp.pinnacle-dynamics.example

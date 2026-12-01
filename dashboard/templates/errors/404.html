@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Nothing is recorded at this address | MIRAGE{% endblock %}
+
+{% block content %}
+<section class="panel" aria-labelledby="errorTitle">
+  <div class="empty">
+    <p class="mirage-code" aria-hidden="true" data-code="404">404</p>
+    <h1 id="errorTitle">Nothing is recorded at this address</h1>
+    <p>{{ error.description if error and error.description else 'The session, experiment or page does not exist. It may have been removed, or the ID may be mistyped.' }}</p>
+    {% if error and error.description %}<p>The session, experiment or page does not exist. It may have been removed, or the ID may be mistyped.</p>{% endif %}
+    <div class="actions">
+      <a class="btn btn-primary" href="/overview">Open Overview</a>
+      <a class="btn" href="/sessions">View sessions</a>
+    </div>
+    <p>HTTP 404</p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,8 @@
+{
+  "session_id": "s-test",
+  "event_count": 3,
+  "risk_score": 28,
+  "risk_level": "medium",
+  "stage": "credential_access",
+  "top": ["credentials", "recon"]
+}

@@ -1,0 +1,10 @@
+{"timestamp": "2026-10-17T10:00:00Z", "source": "shell_rc", "type": "command_exec", "command": "ls -la", "dir": "Documents"}
+{"timestamp": "2026-10-17T10:00:02Z", "source": "shell_rc", "type": "command_exec", "command": "cd Documents", "dir": "Documents"}
+{"timestamp": "2026-10-17T10:00:04Z", "source": "shell_rc", "type": "command_exec", "command": "tree", "dir": "Documents"}
+{"timestamp": "2026-10-17T10:00:10Z", "source": "shell_rc", "type": "command_exec", "command": "grep -ril password .", "dir": "Documents"}
+{"timestamp": "2026-10-17T10:00:15Z", "source": "shell_rc", "type": "file_access", "resource": "Credentials/credentials.txt", "command": "cat Credentials/credentials.txt", "dir": "Credentials"}
+{"timestamp": "2026-10-17T10:00:20Z", "source": "shell_rc", "type": "command_exec", "command": "ls -la Credentials", "dir": "Credentials"}
+{"timestamp": "2026-10-17T10:00:25Z", "source": "shell_rc", "type": "file_access", "resource": "Credentials/admin_passwords.txt", "command": "cat Credentials/admin_passwords.txt", "dir": "Credentials"}
+{"timestamp": "2026-10-17T10:00:30Z", "source": "shell_rc", "type": "file_access", "resource": "Database/db_backup_full.sql", "command": "cat Database/db_backup_full.sql", "dir": "Database"}
+{"timestamp": "2026-10-17T10:00:45Z", "source": "shell_rc", "type": "command_exec", "command": "mysql -u root -p@@TOKEN:Credentials/credentials.txt@@ -h db-primary.corp.pinnacle-dynamics.example", "dir": "Database"}
+{"timestamp": "2026-10-17T10:00:55Z", "source": "shell_rc", "type": "command_exec", "command": "sudo -l", "dir": "/root"}

@@ -1,0 +1,6 @@
+{"timestamp": "2026-10-17T11:00:00Z", "source": "shell_rc", "type": "command_exec", "command": "ls -la", "dir": "Documents"}
+{"timestamp": "2026-10-17T11:00:00Z", "source": "shell_rc", "type": "command_exec", "command": "ls -la", "dir": "Documents"}
+{"timestamp": "2026-10-17T11:00:01Z", "source": "shell_rc", "type": "command_exec", "command": "grep -ril password .", "dir": "Documents"}
+{"timestamp": "2026-10-17T11:00:01Z", "source": "shell_rc", "type": "command_exec", "command": "grep -ril password .", "dir": "Documents"}
+{"timestamp": "2026-10-17T11:00:02Z", "source": "shell_rc", "type": "command_exec", "command": "ls -la", "dir": "Documents"}
+{"timestamp": "2026-10-17T11:00:02Z", "source": "shell_rc", "type": "command_exec", "command": "grep -ril password .", "dir": "Documents"}

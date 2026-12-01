@@ -1,0 +1,2 @@
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI{{TOKEN}}oldkey {{USER}}@{{HOST}}
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC{{TOKEN}}backupkey admin@{{DOMAIN}}

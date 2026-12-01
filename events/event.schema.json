@@ -1,0 +1,123 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MIRAGE Normalised Event",
+  "description": "Schema for normalised events in the MIRAGE deception platform. Version 1.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "seq",
+    "session_id",
+    "timestamp",
+    "event_type",
+    "source"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version number"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^evt-[0-9]{6}$",
+      "description": "Unique event identifier (evt-NNNNNN)"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Sequence number within the session"
+    },
+    "session_id": {
+      "type": "string",
+      "pattern": "^s-[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$",
+      "description": "Session identifier (s-YYYYMMDD-HHMMSS-xxxx)"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC ISO 8601 timestamp of the event"
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "session_start",
+        "file_access",
+        "file_create",
+        "file_modify",
+        "file_delete",
+        "command_exec",
+        "decoy_generated",
+        "canary_seen",
+        "session_end"
+      ],
+      "description": "Type of the event"
+    },
+    "source": {
+      "type": "string",
+      "description": "Source that produced this event (e.g. auditd, inotify, shell_wrapper, mirage)"
+    },
+    "resource": {
+      "type": "string",
+      "description": "File path or resource accessed"
+    },
+    "command": {
+      "type": "string",
+      "description": "Command line that triggered the event"
+    },
+    "category": {
+      "type": "string",
+      "description": "Matched category from rules.conf (e.g. credentials, database)"
+    },
+    "rule_code": {
+      "type": "string",
+      "description": "Identifier of the rule that matched"
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "recon",
+        "discovery",
+        "credential_access",
+        "database_targeting",
+        "privilege_enumeration"
+      ],
+      "description": "Attack stage inferred from the rule"
+    },
+    "dir": {
+      "type": "string",
+      "description": "Directory context (where the attacker is working)"
+    },
+    "pid": {
+      "type": "integer",
+      "description": "Process ID that triggered the event"
+    },
+    "user": {
+      "type": "string",
+      "description": "User that triggered the event"
+    },
+    "decoy_id": {
+      "type": "string",
+      "pattern": "^dcy-[0-9]{3}$",
+      "description": "If the accessed file is a decoy, its ID"
+    },
+    "canary_id": {
+      "type": "string",
+      "description": "If a canary token was seen, the token string"
+    },
+    "detail": {
+      "type": "object",
+      "description": "Additional unstructured data about the event"
+    },
+    "mitre": {
+      "type": "object",
+      "properties": {
+        "technique_id": { "type": "string" },
+        "technique_name": { "type": "string" },
+        "note": { "type": "string" }
+      },
+      "description": "Approximate mapping for triage, not attribution"
+    }
+  },
+  "additionalProperties": false
+}

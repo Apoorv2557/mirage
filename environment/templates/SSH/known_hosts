@@ -1,0 +1,3 @@
+backup01.corp.pinnacle-dynamics.example,192.0.2.30 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIRAGE-seed-ssh-hostkey01
+staging.corp.pinnacle-dynamics.example,192.0.2.50 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMIRAGE-seed-ssh-hostkey02
+db-primary.corp.pinnacle-dynamics.example,192.0.2.20 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbMIRAGE-seed-ssh-hostkey03

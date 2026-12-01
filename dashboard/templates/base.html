@@ -1,0 +1,133 @@
+{% from "macros.html" import icon %}
+{% macro nav(active) %}
+<nav class="nav-inner" aria-label="Main">
+  <a class="brand" href="/overview">{{ icon('logo') }} <span>MIRAGE</span></a>
+  <ul class="nav-list">
+    {% for key, href, label, count, count_label in [
+      ('overview', '/overview', 'Overview', none, ''),
+      ('sessions', '/sessions', 'Sessions', total_sessions_count, 'recorded'),
+      ('attackers', '/attackers', 'Attackers', none, ''),
+      ('operate', '/operate', 'Operate', none, ''),
+      ('research', '/research', 'Research', total_experiments_count, 'experiments'),
+      ('system', '/system', 'System & Help', none, '')
+    ] %}
+    <li>
+      <a class="nav-link" href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>
+        {% if active == key %}<span class="nav-pill" aria-hidden="true"></span>{% endif %}
+        {{ icon(key) }} <span>{{ label }}</span>
+        {% if count is not none %}<span class="nav-count">{{ count }}<span class="sr-only"> {{ count_label }}</span></span>{% endif %}
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if caller %}{{ caller() }}{% endif %}
+  <div class="nav-foot">
+    <span>MIRAGE {{ platform_version }}</span>
+    <span>Controls work from this computer only</span>
+  </div>
+</nav>
+{% endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}MIRAGE{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%232c4430'/%3E%3Cpath d='M3 12h4l3-6 4 12 3-6h4' fill='none' stroke='%23cbe8ac' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script>
+    /* Apply saved choices before the first paint so the page never flashes. */
+    (function () {
+      var root = document.documentElement;
+      try {
+        var savedTheme = localStorage.getItem('mirage_theme');
+        if (savedTheme === 'light' || savedTheme === 'dark') root.setAttribute('data-theme', savedTheme);
+        if (localStorage.getItem('mirage_presentation') === '1') root.classList.add('presenting-root');
+        if (localStorage.getItem('mirage_motion') === 'off') root.setAttribute('data-motion', 'off');
+      } catch (e) {}
+      if (root.getAttribute('data-motion') !== 'off' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('motion');
+      try {
+        /* An auto-refresh reload stays calm; the opening curtain plays once per tab. */
+        if (sessionStorage.getItem('mirage_scroll')) root.classList.add('quiet');
+        else if (root.classList.contains('motion') && !sessionStorage.getItem('mirage_intro')) root.classList.add('intro');
+        sessionStorage.setItem('mirage_intro', '1');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+  <script src="{{ url_for('static', filename='js/transitions.js') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app">
+    <div class="sidebar">{{ nav(active_tab|default('')) }}</div>
+
+    <div class="main-col">
+      <header class="topbar">
+        <button type="button" class="btn icon-btn menu-btn" aria-label="Open menu" data-tip="Open menu" data-open-dialog="navDrawer">{{ icon('menu') }}</button>
+        <a class="brand brand-narrow" href="/overview">{{ icon('logo') }} <span>MIRAGE</span></a>
+        <a class="topbar-status" href="/operate">
+          {% if gateway_active %}
+          <span class="mark mark-ok">SSH gateway running on port {{ gateway_port }}</span>
+          {% else %}
+          <span class="mark mark-off">SSH gateway stopped</span>
+          {% endif %}
+        </a>
+        <div class="topbar-tools">
+          <button type="button" class="btn presenting-exit" data-action="presentation">Exit presentation</button>
+          <button type="button" class="btn icon-btn" aria-label="Auto-refresh every 5 seconds" aria-pressed="false" data-tip="Auto-refresh every 5 seconds" data-action="auto-refresh">{{ icon('refresh') }}</button>
+          <button type="button" class="btn icon-btn wide-only" aria-label="Presentation mode" aria-pressed="false" data-tip="Presentation mode" data-action="presentation">{{ icon('screen') }}</button>
+          <button type="button" class="btn icon-btn motion-btn" aria-label="Pause animations" data-tip="Pause animations" data-action="motion">{{ icon('pause') }}{{ icon('play') }}</button>
+          <button type="button" class="btn icon-btn" aria-label="Switch colour theme" data-tip="Switch colour theme" data-action="theme">{{ icon('theme') }}</button>
+          <button type="button" class="btn icon-btn wide-only" aria-label="Keyboard shortcuts" data-tip="Keyboard shortcuts" data-tip-kbd="?" data-open-dialog="shortcutsDialog">{{ icon('keys') }}</button>
+        </div>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <div class="page">
+          <noscript><p class="note note-warn">JavaScript is off. Pages and downloads work, but replay, filters and controls need it.</p></noscript>
+          {% block content %}{% endblock %}
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="navDrawer" class="drawer" aria-label="Menu" closedby="any">
+    {% call nav(active_tab|default('')) %}
+    <div class="nav-extra">
+      <button type="button" class="btn" data-action="presentation">{{ icon('screen') }} Presentation mode</button>
+      <button type="button" class="btn motion-btn" data-action="motion">{{ icon('pause') }}{{ icon('play') }} <span>Pause animations</span></button>
+      <button type="button" class="btn" data-open-dialog="shortcutsDialog">{{ icon('keys') }} Keyboard shortcuts</button>
+      <a class="btn" href="/operate">{% if gateway_active %}<span class="mark mark-ok">Gateway running</span>{% else %}<span class="mark mark-off">Gateway stopped</span>{% endif %}</a>
+      <button type="button" class="btn" data-close-dialog>{{ icon('close') }} Close menu</button>
+    </div>
+    {% endcall %}
+  </dialog>
+
+  <dialog id="shortcutsDialog" aria-labelledby="shortcutsTitle" closedby="any">
+    <div class="dialog-body">
+      <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+      <dl class="kv">
+        <div><dt><kbd>g</kbd> then <kbd>o</kbd></dt><dd>Open Overview</dd></div>
+        <div><dt><kbd>g</kbd> then <kbd>s</kbd></dt><dd>Open Sessions</dd></div>
+        <div><dt><kbd>g</kbd> then <kbd>a</kbd></dt><dd>Open Attackers</dd></div>
+        <div><dt><kbd>g</kbd> then <kbd>p</kbd></dt><dd>Open Operate</dd></div>
+        <div><dt><kbd>g</kbd> then <kbd>r</kbd></dt><dd>Open Research</dd></div>
+        <div><dt><kbd>g</kbd> then <kbd>h</kbd></dt><dd>Open System &amp; Help</dd></div>
+        <div><dt><kbd>/</kbd></dt><dd>Search the current page</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Show or hide this list</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Close a dialog or leave presentation mode</dd></div>
+      </dl>
+      <div class="dialog-actions"><button type="button" class="btn" data-close-dialog autofocus>Close</button></div>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+  <script src="{{ url_for('static', filename='js/motion.js') }}"></script>
+</body>
+</html>

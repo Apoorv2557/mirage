@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% from "macros.html" import icon, help, command, words, demo_button, text_field %}
+
+{% block title %}Operate | MIRAGE{% endblock %}
+
+{% macro number_field(id, name, label, value, min, max, hint) -%}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  <input class="input num" type="text" inputmode="numeric" id="{{ id }}" name="{{ name }}" value="{{ value }}" autocomplete="off" aria-describedby="{{ id }}-hint {{ id }}-error">
+  <span class="hint" id="{{ id }}-hint">{{ hint }}</span>
+  <span class="field-error" id="{{ id }}-error" hidden></span>
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Operate</h1>
+    <p>Run the SSH gateway and start simulated attacks. These controls work only from this computer.</p>
+  </div>
+  <div class="actions">{{ demo_button() }}</div>
+</div>
+
+<section class="panel" aria-labelledby="gatewayTitle">
+  <div class="panel-head">
+    <h2 id="gatewayTitle">Remote SSH Deception Gateway</h2>
+    {% if gateway.running %}<span class="mark mark-ok">Running</span>{% else %}<span class="mark mark-off">Stopped</span>{% endif %}
+  </div>
+  <div class="panel-body">
+    <div class="gateway-top">
+    <figure class="radar" data-running="{{ 'true' if gateway.running else 'false' }}">
+      <div class="radar-dish" aria-hidden="true"><span class="radar-sweep"></span><span class="radar-core"></span></div>
+      <figcaption>
+        <strong>{% if gateway.running %}Listening on port {{ gateway.port|default(2222) }}{% else %}Not listening{% endif %}</strong><br>
+        <span class="radar-note">Waiting for remote events</span>
+      </figcaption>
+    </figure>
+    <dl class="facts facts-six">
+      <div><dt>Port</dt><dd class="big">{{ gateway.port|default(2222) }}</dd></div>
+      <div><dt>Listens on</dt><dd class="num">{{ gateway.bind_address }}</dd></div>
+      <div><dt>Process ID</dt><dd class="num">{{ gateway.pid if gateway.running else 'Not running' }}</dd></div>
+      <div><dt>Active remote sessions</dt><dd class="big">{{ gateway.active_sessions_count }}</dd></div>
+      <div><dt>Remote sessions recorded</dt><dd class="big">{{ gateway.total_sessions_count }}</dd></div>
+      <div><dt>Remote events logged</dt><dd class="big">{{ gateway.total_events_logged }}</dd></div>
+    </dl>
+    </div>
+    <div class="stack-tight">
+      <h3 class="small">Command to give a teammate</h3>
+      {{ command(ssh_command, 'Copy SSH command') }}
+      {% if host_ip == '127.0.0.1' %}
+      <p class="hint">No network address was found, so this command works only on this computer.</p>
+      {% elif not gateway.running %}
+      <p class="hint">Start the gateway before anyone connects.</p>
+      {% endif %}
+    </div>
+    <p class="small secondary">
+      Demonstration accounts: {{ gateway.demonstration_accounts|join(', ') }}. Demo passwords are stored only inside <code>config/gateway.json</code> and are never shown here.
+      {% if gateway.bind_address == '0.0.0.0' %}While running, the gateway accepts connections from other machines on your network.{% endif %}
+    </p>
+    <div class="actions">
+      {% if gateway.running %}
+      <button type="button" class="btn" data-open-dialog="confirmRestart">Restart gateway</button>
+      <button type="button" class="btn btn-danger" data-open-dialog="confirmStop">Stop gateway</button>
+      {% else %}
+      <button type="button" class="btn btn-primary" data-gateway="start" data-busy="Starting gateway">Start gateway</button>
+      {% endif %}
+    </div>
+    <p class="note note-bad pre" id="gatewayError" role="alert" hidden></p>
+  </div>
+</section>
+
+<section class="panel panel-tabs" data-tabs aria-label="Start a run">
+  <div class="tablist" role="tablist" aria-label="Start a run">
+    <button type="button" class="tab" role="tab" id="tab-simulation" data-key="simulation" data-panel="panel-simulation" aria-selected="true" tabindex="0">Simulate one attacker</button>
+    <button type="button" class="tab" role="tab" id="tab-experiment" data-key="experiment" data-panel="panel-experiment" aria-selected="false" tabindex="-1">Run an experiment</button>
+  </div>
+
+  <div role="tabpanel" id="panel-simulation" aria-labelledby="tab-simulation">
+    <div class="panel-body">
+      <p class="small secondary">Plays one scripted attacker against one isolated session, using a virtual clock.</p>
+      <form class="form" id="simForm" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="simPersona">Attacker persona</label>
+            <select class="input" id="simPersona" name="persona">
+              {% for p in allowed_personas %}<option value="{{ p }}"{% if p == 'credential_hunter' %} selected{% endif %}>{{ words(p) }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="simArm">Arm</label>
+            <select class="input" id="simArm" name="arm" aria-describedby="simArm-hint">
+              {% for a in allowed_arms %}<option value="{{ a }}"{% if a == 'adaptive' %} selected{% endif %}>{{ a }}</option>{% endfor %}
+            </select>
+            <span class="hint" id="simArm-hint">How decoys are placed. Used when the session is new.</span>
+          </div>
+          {{ text_field('simSessionId', 'session_id', 'Session ID (optional)', hint='Leave blank to name it from the time. An existing ID adds to that session.') }}
+        </div>
+        <div class="form-grid">
+          {{ number_field('simSeed', 'seed', 'Seed', 1001, 1, 2147483647, 'The same seed repeats the same actions.') }}
+          {{ number_field('simSteps', 'steps', 'Steps', 10, 1, 100, 'From 1 to 100.') }}
+          {{ number_field('simDelay', 'delay', 'Seconds between actions', 5, 0, 60, 'From 0 to 60, on the virtual clock.') }}
+        </div>
+        <p class="note note-bad pre" id="simError" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Start simulation</button>
+          <button type="button" class="btn btn-quiet" data-reset-form="simForm">Restore defaults</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div role="tabpanel" id="panel-experiment" aria-labelledby="tab-experiment" hidden>
+    <div class="panel-body">
+      <p class="small secondary">Runs every chosen persona against every chosen arm, then combines the results for the Research page.</p>
+      <form class="form" id="expForm" novalidate>
+        <div class="form-grid">
+          {{ text_field('expId', 'exp_id', 'Experiment ID', hint='A new name, for example exp-demo-1.') }}
+          <div class="field">
+            <label for="expSeeds">Seeds</label>
+            <input class="input num" type="text" id="expSeeds" name="seeds" value="1001" autocomplete="off" aria-describedby="expSeeds-hint expSeeds-error">
+            <span class="hint" id="expSeeds-hint">Whole numbers separated by commas.</span>
+            <span class="field-error" id="expSeeds-error" hidden></span>
+          </div>
+        </div>
+        <fieldset aria-describedby="expArms-error">
+          <legend>Arms</legend>
+          <div class="checks">
+            {% for a in allowed_arms %}<label class="check"><input type="checkbox" name="arms" value="{{ a }}" checked> {{ a }}</label>{% endfor %}
+          </div>
+          <span class="field-error" id="expArms-error" hidden></span>
+        </fieldset>
+        <fieldset aria-describedby="expPersonas-error">
+          <legend>Attacker personas</legend>
+          <div class="checks">
+            {% for p in allowed_personas %}<label class="check"><input type="checkbox" name="personas" value="{{ p }}"{% if p == 'credential_hunter' %} checked{% endif %}> {{ words(p) }}</label>{% endfor %}
+          </div>
+          <span class="field-error" id="expPersonas-error" hidden></span>
+        </fieldset>
+        <div class="form-grid">
+          {{ number_field('expReps', 'repetitions', 'Repetitions', 1, 1, 10, 'From 1 to 10.') }}
+          {{ number_field('expSteps', 'steps', 'Steps per run', 10, 1, 50, 'From 1 to 50.') }}
+          {{ number_field('expDelay', 'delay', 'Seconds between actions', 5, 0, 60, 'From 0 to 60, on the virtual clock.') }}
+        </div>
+        <p class="small" id="expCount" aria-live="polite"></p>
+        <p class="note note-bad pre" id="expError" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Start experiment</button>
+          <button type="button" class="btn btn-quiet" data-reset-form="expForm">Restore defaults</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="jobsTitle">
+  <div class="panel-head">
+    <div>
+      <h2 id="jobsTitle">Background runs</h2>
+      <p>Started from this dashboard. The list clears when the dashboard restarts.</p>
+    </div>
+    <button type="button" class="btn" id="jobsRefresh">Refresh list</button>
+  </div>
+  <p class="note note-warn" id="jobsProblem" role="alert" hidden></p>
+  <ul class="list" id="jobsList"></ul>
+  <div class="empty" id="jobsEmpty" hidden>
+    <h3>Nothing has been started yet</h3>
+    <p>Start a simulation or an experiment above. Its status and output appear here.</p>
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="eventsTitle">
+  <div class="panel-head">
+    <div>
+      <h2 id="eventsTitle">Recent remote events</h2>
+      <p id="eventsNote">The latest 25 actions recorded by the gateway.</p>
+    </div>
+    <button type="button" class="btn" id="eventsRefresh">Refresh events</button>
+  </div>
+  <p class="note note-warn" id="eventsProblem" role="alert" hidden></p>
+  <div class="table-region" id="eventsRegion" hidden>
+    <table class="table-stack" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">Time (UTC)</th>
+          <th role="columnheader" scope="col">Session</th>
+          <th role="columnheader" scope="col">Event</th>
+          <th role="columnheader" scope="col">Command or file</th>
+          <th role="columnheader" scope="col">From</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup" id="eventsBody"></tbody>
+    </table>
+  </div>
+  <div class="empty" id="eventsEmpty">
+    <h3 id="eventsEmptyTitle">Loading remote events</h3>
+    <p id="eventsEmptyText">Asking the dashboard for the latest gateway log.</p>
+  </div>
+</section>
+
+{% if gateway.running %}
+<dialog id="confirmStop" aria-labelledby="stopTitle" aria-describedby="stopText">
+  <div class="dialog-body">
+    <h2 id="stopTitle">Stop the SSH gateway on port {{ gateway.port }}?</h2>
+    <p id="stopText">Anyone connected over SSH is disconnected. Recorded sessions are kept, and you can start the gateway again.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close-dialog autofocus>Cancel</button>
+      <button type="button" class="btn btn-danger" data-gateway="stop" data-busy="Stopping gateway">Stop gateway</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="confirmRestart" aria-labelledby="restartTitle" aria-describedby="restartText">
+  <div class="dialog-body">
+    <h2 id="restartTitle">Restart the SSH gateway on port {{ gateway.port }}?</h2>
+    <p id="restartText">Anyone connected over SSH is disconnected while it restarts. Recorded sessions are kept.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close-dialog autofocus>Cancel</button>
+      <button type="button" class="btn btn-primary" data-gateway="restart" data-busy="Restarting gateway">Restart gateway</button>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+<script type="application/json" id="jobsData">{{ recent_jobs|tojson }}</script>
+<script type="application/json" id="operateData">{{ {'running': gateway.running, 'port': gateway.port}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/operate.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>The dashboard hit an error | MIRAGE</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <main>
+    <section class="panel" aria-labelledby="errorTitle">
+      <div class="empty">
+    <p class="mirage-code" aria-hidden="true" data-code="500">500</p>
+        <h1 id="errorTitle">The dashboard hit an error</h1>
+        <p>Reload the page. If it happens again, check the terminal running the dashboard for details.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="/overview">Open Overview</a>
+          <a class="btn" href="/sessions">View sessions</a>
+        </div>
+        <p>HTTP 500</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
